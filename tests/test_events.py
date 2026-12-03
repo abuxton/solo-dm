@@ -81,4 +81,5 @@ def test_jsonl_serialises_roll_results(tmp_path: Path) -> None:
         "expr": "1d20",
         "total": 7,
         "text": "t",
+        "crit": False,
     }

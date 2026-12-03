@@ -17,6 +17,7 @@ class RollResult:
     expr: str
     total: int
     text: str
+    crit: bool = False
 
 
 def roll(expr: str) -> RollResult:
@@ -24,7 +25,12 @@ def roll(expr: str) -> RollResult:
         result = d20.roll(expr)
     except (d20.RollSyntaxError, d20.RollValueError, d20.RollError) as exc:
         raise DiceError(f"cannot roll {expr!r}: {exc}") from exc
-    return RollResult(expr=expr, total=int(result.total), text=str(result).replace("`", ""))
+    return RollResult(
+        expr=expr,
+        total=int(result.total),
+        text=str(result).replace("`", ""),
+        crit=result.crit == d20.CritType.CRIT,
+    )
 
 
 def fmt_mod(n: int) -> str:

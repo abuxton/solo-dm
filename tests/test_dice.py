@@ -35,3 +35,10 @@ def test_roll_bad_expr_raises() -> None:
         roll("1d20+")
     with pytest.raises(DiceError):
         roll("fireball")
+
+
+def test_roll_reports_natural_20_as_crit() -> None:
+    seen = {roll("1d20+5").crit for _ in range(2000)}
+    assert seen == {True, False}
+    hits = [roll("1d20") for _ in range(2000)]
+    assert all(r.crit == (r.total == 20) for r in hits)

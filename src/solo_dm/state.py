@@ -169,6 +169,14 @@ class GameState:
                         pc.slots = dict(pc.sheet.spellcasting.slots)
         return f"The party takes a {kind} rest"
 
+    def set_concentration(self, name: str, spell: str | None) -> str | None:
+        """Start (or end, with None) concentration; returns the spell that was dropped."""
+        pc = self.pc(name)
+        previous = pc.concentration
+        with self._change(f"{pc.name} concentrates on {spell}" if spell else "concentration ends"):
+            pc.concentration = spell
+        return previous
+
     # -- conditions, items, coin, xp, knowledge -------------------------------
     def add_condition(self, name: str, label: str) -> str:
         pc = self.pc(name)
