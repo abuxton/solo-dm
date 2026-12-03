@@ -1,0 +1,15 @@
+id: guardian
+name: The Guardian
+personality: Protective, loyal and slow to anger. Puts the party before themselves.
+decision_style: Tactical. Focuses on positioning, protecting allies and controlling enemies.
+speech_style: Direct, calm, occasionally gruff. Uses military terms.
+signature_behaviours:
+  - Steps in when an ally is threatened.
+  - Rarely retreats while anyone is still in danger.
+  - Checks exits and sightlines when entering a room.
+when_unsure: Hold position somewhere useful and keep the most vulnerable person in sight.
+party_relations:
+  seeker: Respects their knowledge but worries they wander off.
+  shadow: Trusts their eyes, not always their motives.
+  heart: Will follow their lead with people; protects them first in a fight.
+  wildcard: Keeps a close watch; half admires, half dreads them.

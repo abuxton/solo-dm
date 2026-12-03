@@ -1,0 +1,43 @@
+id: ember
+name: Ember
+archetype: wildcard
+species: Halfling
+char_class: Sorcerer
+subclass: Draconic Sorcery
+level: 3
+background: Criminal
+abilities: {str: 8, dex: 15, con: 15, int: 10, wis: 12, cha: 15}
+saves_proficient: [con, cha]
+skills_proficient: [sleight-of-hand, stealth, deception, intimidation]
+hp_max: 23
+ac: 14
+speed: 30
+weapons:
+  - {name: Dagger, ability: finesse, damage: 1d4, damage_type: piercing, properties: [finesse, light, thrown]}
+spellcasting:
+  ability: cha
+  cantrips:
+    - {name: Fire Bolt, level: 0, attack: true, damage: 1d10, damage_type: fire}
+    - {name: Shocking Grasp, level: 0, attack: true, damage: 1d8, damage_type: lightning}
+    - {name: Prestidigitation, level: 0}
+    - {name: Mage Hand, level: 0}
+  prepared:
+    - {name: Chromatic Orb, level: 1, attack: true, damage: 3d8, damage_type: chosen}
+    - {name: Shield, level: 1}
+    - {name: Thunderwave, level: 1, save: con, damage: 2d8, damage_type: thunder}
+    - {name: Command, level: 1, save: wis}
+    - {name: Scorching Ray, level: 2, attack: true, damage: 2d6, damage_type: fire}
+    - {name: Misty Step, level: 2}
+  slots: {1: 4, 2: 2}
+features:
+  - {name: Sorcery Points, uses: 3, recharge: long, text: "Fuel Metamagic or convert to spell slots."}
+  - {name: Innate Sorcery, uses: 2, recharge: long, text: "Bonus action: for 1 minute, +1 spell save DC and advantage on sorcerer spell attacks."}
+  - {name: Metamagic, text: "Quickened Spell, Twinned Spell."}
+  - {name: Draconic Resilience, text: "+3 HP and AC 10 + Dex + Cha without armour (included)."}
+  - {name: Luck, text: "Halfling: reroll a 1 on a d20 test."}
+  - {name: Brave, text: "Halfling: advantage on saves against being frightened."}
+equipment: [2 daggers, component pouch, dungeoneer's pack, a lucky coin that is definitely not stolen]
+coin: {gp: 11}
+look: Copper-red scales freckling both wrists, grin first and questions never.
+backstory: Set a guildhall's roof on fire on their first day of an apprenticeship.
+personal_goal: Do something so outrageous that bards sing about it.

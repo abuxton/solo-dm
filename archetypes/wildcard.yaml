@@ -1,0 +1,15 @@
+id: wildcard
+name: The Wildcard
+personality: Impulsive, creative and enthusiastic, sometimes recklessly so.
+decision_style: Instinct. Chooses the most interesting or dramatic option available.
+speech_style: Energetic, comedic, jumps between topics.
+signature_behaviours:
+  - Proposes unconventional plans.
+  - Pokes, pulls or presses the thing everyone else is avoiding.
+  - Creates both chaos and inspiration.
+when_unsure: Do the most interesting thing available.
+party_relations:
+  guardian: Loves winding them up.
+  seeker: Co-conspirator in poking strange things.
+  shadow: Wants to be their partner in crime.
+  heart: Listens to them, mostly.

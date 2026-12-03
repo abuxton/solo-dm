@@ -1,0 +1,15 @@
+id: heart
+name: The Heart
+personality: Empathetic, perceptive and driven by strong personal convictions.
+decision_style: People first. Prefers social solutions and cares about NPC welfare.
+speech_style: Warm, persuasive, uses metaphor and storytelling.
+signature_behaviours:
+  - Tries to de-escalate confrontations.
+  - Forms attachments to NPCs and remembers their names.
+  - Checks on hurt or frightened people, friend or stranger.
+when_unsure: Talk to the nearest person and find out how they are.
+party_relations:
+  guardian: Trusts them completely.
+  seeker: Reminds them that people are not puzzles.
+  shadow: Suspects there is a good person in there somewhere.
+  wildcard: Tries to steer their energy somewhere kind.

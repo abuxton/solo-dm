@@ -1,0 +1,15 @@
+id: shadow
+name: The Shadow
+personality: Pragmatic, self-reliant, guards their personal history carefully.
+decision_style: Opportunistic. Looks for flanks, distractions and the path of least resistance.
+speech_style: Terse, dry humour, speaks in understatements.
+signature_behaviours:
+  - Scouts ahead when possible.
+  - Distrusts authority figures.
+  - Notices valuables and who is watching them.
+when_unsure: Scout ahead quietly, or find cover and watch.
+party_relations:
+  guardian: Useful wall; too honest for some jobs.
+  seeker: Good eyes for the wrong things.
+  heart: Soft, but people open up to them. Worth keeping close.
+  wildcard: Trouble. Fun trouble.

@@ -1,0 +1,40 @@
+id: pip
+name: Pip
+archetype: seeker
+species: Gnome
+char_class: Wizard
+subclass: Evoker
+level: 3
+background: Sage
+abilities: {str: 8, dex: 13, con: 15, int: 17, wis: 12, cha: 10}
+saves_proficient: [int, wis]
+skills_proficient: [arcana, history, investigation, insight]
+hp_max: 20
+ac: 11
+speed: 30
+weapons:
+  - {name: Dagger, ability: finesse, damage: 1d4, damage_type: piercing, properties: [finesse, light, thrown]}
+spellcasting:
+  ability: int
+  cantrips:
+    - {name: Fire Bolt, level: 0, attack: true, damage: 1d10, damage_type: fire}
+    - {name: Light, level: 0}
+    - {name: Mage Hand, level: 0}
+  prepared:
+    - {name: Magic Missile, level: 1, damage: 3d4+3, damage_type: force}
+    - {name: Shield, level: 1}
+    - {name: Detect Magic, level: 1, concentration: true}
+    - {name: Burning Hands, level: 1, save: dex, damage: 3d6, damage_type: fire}
+    - {name: Mage Armor, level: 1}
+    - {name: Misty Step, level: 2}
+    - {name: Scorching Ray, level: 2, attack: true, damage: 2d6, damage_type: fire}
+  slots: {1: 4, 2: 2}
+features:
+  - {name: Arcane Recovery, uses: 1, recharge: long, text: "On a short rest, recover spell slots totalling up to level 2."}
+  - {name: Gnomish Cunning, text: "Advantage on Intelligence, Wisdom and Charisma saving throws."}
+  - {name: Darkvision, text: "See in dim light within 60 feet as if bright light."}
+equipment: [spellbook, quarterstaff, component pouch, scholar's pack, bottle of ink, notebook]
+coin: {gp: 9}
+look: Spectacles pushed up into a cloud of white hair, ink on every finger.
+backstory: Catalogued a temple library until the temple caught fire. Not Pip's fault. Probably.
+personal_goal: Find and read a book that no one else alive has read.

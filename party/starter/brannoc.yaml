@@ -1,0 +1,30 @@
+id: brannoc
+name: Brannoc
+archetype: guardian
+species: Dwarf
+char_class: Fighter
+subclass: Champion
+level: 3
+background: Soldier
+abilities: {str: 17, dex: 13, con: 15, int: 8, wis: 12, cha: 10}
+saves_proficient: [str, con]
+skills_proficient: [athletics, intimidation, perception, survival]
+hp_max: 31
+ac: 19
+speed: 30
+weapons:
+  - {name: Longsword, ability: str, damage: 1d8, damage_type: slashing, properties: [versatile]}
+  - {name: Handaxe, ability: str, damage: 1d6, damage_type: slashing, properties: [light, thrown]}
+spellcasting: null
+features:
+  - {name: Second Wind, uses: 2, recharge: short, text: "Bonus action: regain 1d10+3 HP."}
+  - {name: Action Surge, uses: 1, recharge: short, text: "Take one additional action on your turn."}
+  - {name: Improved Critical, text: "Weapon attacks score a critical hit on a 19 or 20."}
+  - {name: Fighting Style (Defense), text: "+1 AC while wearing armour (included)."}
+  - {name: Dwarven Resilience, text: "Resistance to poison damage; advantage on saves against being poisoned."}
+  - {name: Darkvision, text: "See in dim light within 120 feet as if bright light."}
+equipment: [chain mail, shield, longsword, 2 handaxes, explorer's pack, insignia of rank]
+coin: {gp: 14}
+look: Grey-streaked beard in two braids, a dented shield he refuses to replace.
+backstory: Twenty years in a border company that was disbanded without thanks.
+personal_goal: Earn enough honest coin to buy back his old company's banner.

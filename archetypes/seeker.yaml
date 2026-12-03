@@ -1,0 +1,15 @@
+id: seeker
+name: The Seeker
+personality: Intensely curious, analytical, and easily distracted by an interesting problem.
+decision_style: Information first. Investigates before acting and leans on knowledge.
+speech_style: Precise, asks a lot of questions, thinks aloud.
+signature_behaviours:
+  - Examines every unusual object or phenomenon.
+  - Keeps notes and connects clues out loud.
+  - Wants to know why, not just what.
+when_unsure: Examine the most unusual thing within reach and say what you notice.
+party_relations:
+  guardian: Appreciates the protection; finds the caution limiting.
+  shadow: Trades observations with them.
+  heart: Relies on them to read people.
+  wildcard: Fascinated by them, like an unpredictable experiment.

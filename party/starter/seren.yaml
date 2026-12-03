@@ -1,0 +1,42 @@
+id: seren
+name: Seren
+archetype: heart
+species: Human
+char_class: Cleric
+subclass: Life Domain
+level: 3
+background: Acolyte
+abilities: {str: 13, dex: 10, con: 14, int: 8, wis: 17, cha: 13}
+saves_proficient: [wis, cha]
+skills_proficient: [insight, religion, medicine, persuasion, perception]
+hp_max: 24
+ac: 18
+speed: 30
+weapons:
+  - {name: Mace, ability: str, damage: 1d6, damage_type: bludgeoning}
+spellcasting:
+  ability: wis
+  cantrips:
+    - {name: Sacred Flame, level: 0, save: dex, damage: 1d8, damage_type: radiant}
+    - {name: Guidance, level: 0, concentration: true}
+    - {name: Spare the Dying, level: 0}
+  prepared:
+    - {name: Bless, level: 1, concentration: true}
+    - {name: Cure Wounds, level: 1}
+    - {name: Healing Word, level: 1}
+    - {name: Guiding Bolt, level: 1, attack: true, damage: 4d6, damage_type: radiant}
+    - {name: Shield of Faith, level: 1, concentration: true}
+    - {name: Aid, level: 2}
+    - {name: Lesser Restoration, level: 2}
+    - {name: Spiritual Weapon, level: 2, attack: true, damage: 1d8+3, damage_type: force, concentration: true}
+  slots: {1: 4, 2: 2}
+features:
+  - {name: Channel Divinity, uses: 2, recharge: short, text: "Divine Spark or Turn Undead; Life Domain: Preserve Life (restore up to 15 HP split among creatures within 30 feet, none above half their maximum)."}
+  - {name: Disciple of Life, text: "Healing spells of level 1+ restore extra HP equal to 2 + the spell's level."}
+  - {name: Divine Order (Protector), text: "Trained with heavy armour and martial weapons."}
+  - {name: Skillful, text: "Human: proficiency in Perception (included)."}
+equipment: [chain mail, shield, mace, holy symbol, priest's pack, prayer book]
+coin: {gp: 8}
+look: Sleeves always rolled up, a plain silver sun on a cord.
+backstory: Ran the infirmary of a roadside shrine; left when the roads got worse.
+personal_goal: Learn the name of everyone she heals, and remember it.

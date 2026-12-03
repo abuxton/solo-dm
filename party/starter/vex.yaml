@@ -1,0 +1,37 @@
+id: vex
+name: Vex
+archetype: shadow
+species: Tiefling
+char_class: Rogue
+subclass: Thief
+level: 3
+background: Criminal
+abilities: {str: 8, dex: 17, con: 14, int: 13, wis: 13, cha: 10}
+saves_proficient: [dex, int]
+skills_proficient: [sleight-of-hand, stealth, perception, acrobatics, deception, investigation]
+skills_expertise: [stealth, sleight-of-hand]
+hp_max: 24
+ac: 14
+speed: 30
+weapons:
+  - {name: Shortsword, ability: finesse, damage: 1d6, damage_type: piercing, properties: [finesse, light]}
+  - {name: Shortbow, ability: dex, damage: 1d6, damage_type: piercing, properties: [ammunition, two-handed]}
+spellcasting:
+  ability: cha
+  cantrips:
+    - {name: Fire Bolt, level: 0, attack: true, damage: 1d10, damage_type: fire}
+    - {name: Thaumaturgy, level: 0}
+  prepared: []
+  slots: {}
+features:
+  - {name: Sneak Attack, text: "Once per turn, +2d6 damage on a hit with advantage or an ally next to the target (finesse or ranged weapon)."}
+  - {name: Cunning Action, text: "Bonus action: Dash, Disengage or Hide."}
+  - {name: Fast Hands, text: "Bonus action: Sleight of Hand, use an object, or disarm a trap."}
+  - {name: Second-Story Work, text: "Climb at full speed; jump further using Dexterity."}
+  - {name: Fiendish Legacy (Infernal), text: "Resistance to fire damage. Fire Bolt and Thaumaturgy cantrips."}
+  - {name: Darkvision, text: "See in dim light within 60 feet as if bright light."}
+equipment: [leather armour, shortsword, shortbow, 20 arrows, thieves' tools, crowbar, dark hooded cloak]
+coin: {gp: 16}
+look: Charcoal horns filed short, a coat with too many pockets.
+backstory: Grew up running messages for people who never wrote anything down.
+personal_goal: Take one small souvenir from every job, and never get caught doing it.
