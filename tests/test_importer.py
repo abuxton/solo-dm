@@ -185,3 +185,34 @@ def test_long_source_is_chunked_and_merged(ignored_root: Path, tmp_path: Path) -
     ids = [e["id"] for e in yaml.safe_load((out / "locations.yaml").read_text())]
     assert ids == ["common", "cellar", "attic"]
     assert len(client.calls) == 14
+
+
+def test_encrypted_pdf_gives_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pypdf
+    from pypdf.errors import DependencyError
+
+    class Boom:
+        def __init__(self, *a, **k) -> None:  # noqa: ANN002, ANN003
+            self.pages = [self]
+
+        def extract_text(self) -> str:
+            raise DependencyError("cryptography>=3.1 is required for AES algorithm")
+
+    monkeypatch.setattr(pypdf, "PdfReader", Boom)
+    with pytest.raises(SourceError, match="encrypted") as exc:
+        extract_text(FIX / "source.pdf")
+    assert "cryptography" in str(exc.value)
+
+
+def test_unreadable_pdf_gives_clear_error(tmp_path: Path) -> None:
+    bad = tmp_path / "broken.pdf"
+    bad.write_bytes(b"not a pdf at all")
+    with pytest.raises(SourceError, match="broken.pdf"):
+        extract_text(bad)
+
+
+def test_unreadable_docx_gives_clear_error(tmp_path: Path) -> None:
+    bad = tmp_path / "broken.docx"
+    bad.write_bytes(b"not a docx")
+    with pytest.raises(SourceError, match="broken.docx"):
+        extract_text(bad)

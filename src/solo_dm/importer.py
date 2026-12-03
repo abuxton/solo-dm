@@ -94,13 +94,26 @@ def extract_text(path: Path) -> str:
         raise SourceError(f"{path.name}: unsupported file type; supported: {', '.join(SUPPORTED)}")
     if suffix == ".pdf":
         import pypdf
+        from pypdf.errors import DependencyError, PyPdfError
 
-        reader = pypdf.PdfReader(str(path))
-        return "\n\n".join((page.extract_text() or "").strip() for page in reader.pages)
+        try:
+            reader = pypdf.PdfReader(str(path))
+            return "\n\n".join((page.extract_text() or "").strip() for page in reader.pages)
+        except DependencyError as exc:
+            raise SourceError(
+                f"{path.name} is encrypted (common for store-bought PDFs) and reading it needs "
+                f"the 'cryptography' package: {exc}"
+            ) from exc
+        except (PyPdfError, ValueError, KeyError) as exc:
+            raise SourceError(f"{path.name}: cannot read this PDF: {exc}") from exc
     if suffix == ".docx":
         import docx
+        from docx.opc.exceptions import PackageNotFoundError
 
-        doc = docx.Document(str(path))
+        try:
+            doc = docx.Document(str(path))
+        except (PackageNotFoundError, ValueError, KeyError) as exc:
+            raise SourceError(f"{path.name}: cannot read this DOCX: {exc}") from exc
         parts = [p.text for p in doc.paragraphs if p.text.strip()]
         for table in doc.tables:
             for row in table.rows:
