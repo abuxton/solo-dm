@@ -51,3 +51,10 @@ def test_think_setting_optional(tmp_path: Path) -> None:
     assert load_settings(cfg).model.think is None
     cfg.write_text('[model]\nname = "x"\nthink = false\n')
     assert load_settings(cfg).model.think is False
+
+
+def test_example_defaults_match_bakeoff_winner() -> None:
+    root = Path(__file__).resolve().parents[1]
+    s = load_settings(root / "solo-dm.toml.example")
+    assert s.model.name == "qwen3:30b-a3b"
+    assert s.model.think is False

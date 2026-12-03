@@ -3,17 +3,18 @@
 [model]
 # Ollama server address.
 host = "http://localhost:11434"
-# Ollama model to play every AI player. Required. Run `ollama pull <name>` first,
-# and see `solo-dm bakeoff` for comparing candidates.
-name = "CHANGE-ME"
+# Ollama model to play every AI player. Required. Run `ollama pull <name>` first.
+# qwen3:30b-a3b won the bake-off (#18): best table play, and fast with thinking off.
+# Compare others with `solo-dm bakeoff`.
+name = "qwen3:30b-a3b"
 # Higher is more varied, lower is more predictable.
 temperature = 0.8
 # Context window in tokens passed to Ollama.
 num_ctx = 16384
 # Thinking models (e.g. qwen3) reason before answering: better decisions, much slower turns.
-# true/false forces it on/off; leave it out to use the model's default. Models without a
-# thinking mode ignore this.
-# think = false
+# true/false forces it on/off; delete the line to use the model's default. Models without a
+# thinking mode ignore this. Default here: off (about 7 s per player reply instead of 25 s).
+think = false
 
 [table]
 # Maximum passes over the party in one talk-round before control returns to the DM.
