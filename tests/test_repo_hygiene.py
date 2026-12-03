@@ -19,3 +19,8 @@ def test_local_folders_are_ignored() -> None:
     for probe in ("scenarios/local/x/scenario.yaml", "local/sessions/x/log.md"):
         r = subprocess.run(["git", "check-ignore", "-q", probe], cwd=ROOT)
         assert r.returncode == 0, f"{probe} is not gitignored"
+
+
+def test_local_readme_is_not_ignored() -> None:
+    r = subprocess.run(["git", "check-ignore", "-q", "scenarios/local/README.md"], cwd=ROOT)
+    assert r.returncode == 1, "scenarios/local/README.md must be committable"

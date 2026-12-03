@@ -7,7 +7,7 @@ __pycache__/
 dist/
 
 # solo-dm local output: sessions, campaign status, bake-off transcripts
-local/
+/local/
 
 # Imported or private scenarios (may contain copyrighted material)
 scenarios/local/*
