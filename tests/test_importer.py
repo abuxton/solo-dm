@@ -306,3 +306,25 @@ def test_invalid_json_twice_is_clean_error_and_keeps_old_draft(ignored_root: Pat
         )
     assert (first / "dm_notes.md").read_text() == "MY HAND EDITS"
     assert not [p for p in ignored_root.iterdir() if p.name.startswith(".lantern")]
+
+
+def test_later_calls_see_entries_already_filed(ignored_root: Path) -> None:
+    client = ScriptedClient(scripted_replies())
+    draft_scenario([FIX / "source.md"], "lantern", "investigators", client, out_root=ignored_root)
+    locations_msg = client.calls[1][0][-1]["content"]
+    npcs_msg = client.calls[2][0][-1]["content"]
+    items_msg = client.calls[3][0][-1]["content"]
+    assert "Already filed" not in locations_msg
+    assert "Already filed as locations" in npcs_msg
+    assert "common (Common Room)" in npcs_msg and "cellar (Cellar)" in npcs_msg
+    assert "Already filed as locations" in items_msg and "Already filed as npcs" in items_msg
+    assert "mags (Mags)" in items_msg
+
+
+def test_instructions_say_what_does_not_belong() -> None:
+    from solo_dm.importer import TASKS
+
+    text = {key: instruction for key, _, instruction in TASKS}
+    assert "Not people" in text["locations"] and "objects" in text["locations"]
+    assert "Not places" in text["npcs"] and "objects" in text["npcs"]
+    assert "Not places" in text["items"] and "people" in text["items"]

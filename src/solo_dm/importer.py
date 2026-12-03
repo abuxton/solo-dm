@@ -61,17 +61,17 @@ TASKS: list[tuple[str, type[BaseModel], str]] = [
     (
         "locations",
         EntryList,
-        "Every location or room, each with id, name, public read-aloud text (or null) and dm-only notes.",
+        "Every location: places a character can stand in, such as rooms, halls, corridors, yards, buildings and tunnels. Not people, creatures, monsters, objects, treasures, documents or organisations. Each with id, name, public read-aloud text (or null) and dm-only notes.",
     ),
     (
         "npcs",
         EntryList,
-        "Every named or notable non-player character, each with id, name, public description (or null) and dm-only notes (motives, secrets, what they do).",
+        "Every person or creature: named or notable non-player characters, guards, staff, and monsters (including things that act, such as a mimic, animated armour or a living statue). Not places, rooms, objects, treasures, documents or organisations. Each with id, name, public description (or null) and dm-only notes (motives, secrets, what they do).",
     ),
     (
         "items",
         EntryList,
-        "Every notable item or treasure, each with id, name, public description (or null) and dm-only notes (properties, curses, where it is).",
+        "Every notable object: weapons, treasures, magic items, auction lots, keys, letters and documents. Not places, rooms, people, creatures or monsters. Each with id, name, public description (or null) and dm-only notes (properties, curses, where it is).",
     ),
     (
         "variant",
@@ -289,6 +289,7 @@ def draft_scenario(
     data: dict[str, dict[str, Any]] = {}
     for key, model, instruction in TASKS:
         results = []
+        filed = _already_filed(data) if key in ("npcs", "items") else ""
         for i, chunk in enumerate(chunks, 1):
             part = f" (part {i} of {len(chunks)})" if len(chunks) > 1 else ""
             messages = [
@@ -296,7 +297,7 @@ def draft_scenario(
                 {
                     "role": "user",
                     "content": f"Source material{part}:\n\n{chunk}\n\n---\nVariant: {variant}\n"
-                    f"Produce: {instruction}",
+                    f"{filed}Produce: {instruction}",
                 },
             ]
             results.append(_generate_valid(client, messages, model, key))
@@ -316,6 +317,17 @@ def draft_scenario(
     tmp.rename(target)
     (target / "REVIEW.md").write_text(_review(target, data, [Path(p) for p in sources], dropped))
     return target
+
+
+def _already_filed(data: dict[str, dict[str, Any]]) -> str:
+    """Tell later entry calls what earlier ones filed, so each thing lands in one file."""
+    lines = []
+    for key in ("locations", "npcs"):
+        entries = data.get(key, {}).get("entries", [])
+        if entries:
+            listed = ", ".join(f"{e.get('id')} ({e.get('name', '')})" for e in entries)
+            lines.append(f"Already filed as {key} — do not list these again: {listed}")
+    return ("\n".join(lines) + "\n") if lines else ""
 
 
 def _generate_valid(
