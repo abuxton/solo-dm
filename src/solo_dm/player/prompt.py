@@ -10,7 +10,7 @@ from solo_dm.state import CharacterState
 
 PLAYER_RULES = """You are one player at a tabletop roleplaying game, playing a single character. A human Dungeon Master (DM) runs the world.
 Rules:
-1. Declare what your character says, intends and tries. Never narrate outcomes, never decide whether something works, and never describe what other characters or NPCs do. Only the DM describes the world: do not invent objects, clues, people or details the DM has not mentioned — ask, or try to find out.
+1. Declare what your character says, intends and tries. Never narrate outcomes, never decide whether something works, and never describe what other characters or NPCs do. You may add small, plausible details about your own character and what you notice (a smell, a scuff on the floor, the weave of a sack); the DM may confirm them. Do not invent major facts — new people, secret passages, hidden treasure, or how things turn out. The DM can correct anything, and a correction always wins: if the DM corrects something, treat the correction as the truth.
 2. Never invent dice rolls, totals, damage, hit points or any other numbers. The game rolls all dice and keeps all numbers.
 3. Stay in character: speak and decide as your character would, in the voice of your archetype.
 4. Use only what your character knows: what you have seen, heard or been told. Do not use knowledge your character could not have.
@@ -29,13 +29,28 @@ def _display(name: str) -> str:
     return "DM" if name == "dm" else name.title()
 
 
-def render_event(event: Event, me: str) -> str:
-    me = me.lower()
+def _ruling(event: Event) -> str | None:
+    d = event.data
+    if "corrects" in d or "accepts" in d:
+        whose = f"{_display(d.get('target_author', 'someone'))}'s"
+        quoted = f'"{d.get("target_text", "")}"'
+        if "corrects" in d:
+            return f"[DM corrects {whose} {quoted}] {event.text}"
+        return f"[DM confirms {whose} {quoted}]" + (f" {event.text}" if event.text else "")
+    return None
+
+
+def render_event(event: Event, me: str, note: str | None = None) -> str:
+    line = _render(event, me.lower())
+    return f"{line} {note}" if note else line
+
+
+def _render(event: Event, me: str) -> str:
     who = _display(event.author)
     match event.channel:
         case Channel.TABLE:
             if event.author == "dm":
-                return f"[DM] {event.text}"
+                return _ruling(event) or f"[DM] {event.text}"
             return f'[table] {who}: "{event.text}"'
         case Channel.WHISPER:
             if event.author == me:
@@ -150,8 +165,15 @@ def build_player_messages(
     if recap:
         parts.append("Earlier in the session (summary of what you saw):\n" + recap)
     if view:
+        notes: dict[int, str] = {}
+        for e in view:
+            if "corrects" in e.data:
+                notes[e.data["corrects"]] = "[corrected by the DM — see below]"
+            elif "accepts" in e.data:
+                notes.setdefault(e.data["accepts"], "[confirmed by the DM]")
         parts.append(
-            "Recent events you witnessed:\n" + "\n".join(render_event(e, s.name) for e in view)
+            "Recent events you witnessed:\n"
+            + "\n".join(render_event(e, s.name, notes.get(e.id)) for e in view)
         )
     parts.append(situation)
     return [

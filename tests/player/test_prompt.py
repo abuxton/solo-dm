@@ -93,6 +93,36 @@ def test_prompt_excludes_dm_only_scenario(sentinel_dir: Path, state: GameState) 
     assert SENTINEL not in _text(msgs)
 
 
-def test_rules_forbid_inventing_world_facts_and_misusing_to_dm() -> None:
-    assert "Only the DM describes the world" in PLAYER_RULES
+def test_rules_allow_small_details_but_dm_has_final_say() -> None:
+    assert "Only the DM describes the world" not in PLAYER_RULES
+    assert "small, plausible details" in PLAYER_RULES
+    assert "The DM can correct anything" in PLAYER_RULES
     assert "to_dm" in PLAYER_RULES and "only for things you want to keep secret" in PLAYER_RULES
+
+
+def test_corrected_and_confirmed_events_are_marked(state: GameState) -> None:
+    log = EventLog()
+    a = log.append(Channel.TABLE, "odo", "The hinges are freshly oiled.")
+    b = log.append(Channel.TABLE, "tess", "There is a maker's mark on the sack.")
+    log.append(
+        Channel.TABLE,
+        "dm",
+        "The hinges are rusted solid.",
+        data={"corrects": a.id, "target_author": "odo", "target_text": a.text},
+    )
+    log.append(
+        Channel.TABLE,
+        "dm",
+        "",
+        data={"accepts": b.id, "target_author": "tess", "target_text": b.text},
+    )
+    msgs = build_player_messages(
+        state.pc("odo"), ARCS["seeker"], EXAMPLE.player, log.visible_to("odo"), None, "x"
+    )
+    text = _text(msgs)
+    assert '"The hinges are freshly oiled." [corrected by the DM — see below]' in text
+    assert '"There is a maker\'s mark on the sack." [confirmed by the DM]' in text
+    assert (
+        '[DM corrects Odo\'s "The hinges are freshly oiled."] The hinges are rusted solid.' in text
+    )
+    assert "[DM confirms Tess's \"There is a maker's mark on the sack.\"]" in text

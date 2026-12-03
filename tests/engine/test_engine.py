@@ -245,3 +245,43 @@ def test_model_outage_mid_round_does_not_crash() -> None:
     eng.handle("You enter the tavern.")
     assert eng.log.all()[-1].text == "Back to you, DM."
     assert any("Ollama went away" in e.text for e in eng.log.all() if e.channel == Channel.SYSTEM)
+
+
+def _whisper_then(eng: Engine) -> int:
+    ev = eng.log.append(
+        Channel.WHISPER,
+        "pip",
+        "The hinges are oiled.",
+        recipients={"pip", "brannoc"},
+        data={"to": ["brannoc"]},
+    )
+    return ev.id
+
+
+def test_correct_posts_to_original_audience() -> None:
+    eng, _, _ = make()
+    wid = _whisper_then(eng)
+    eng.handle(f"/correct {wid} The hinges are rusted solid.")
+    ev = eng.log.all()[-1]
+    assert ev.channel == Channel.TABLE and ev.author == "dm"
+    assert ev.data["corrects"] == wid and ev.data["target_author"] == "pip"
+    assert ev.recipients == frozenset({"pip", "brannoc"})
+
+
+def test_accept_public_event_goes_to_everyone() -> None:
+    eng, _, _ = make()
+    t = eng.log.append(Channel.TABLE, "vex", "There's a maker's mark here.")
+    eng.handle(f"/accept {t.id}")
+    ev = eng.log.all()[-1]
+    assert ev.data["accepts"] == t.id and ev.recipients is None
+
+
+def test_correct_rejects_non_player_or_unknown_events() -> None:
+    eng, _, _ = make()
+    dm = eng.log.append(Channel.TABLE, "dm", "The wind howls.")
+    eng.handle(f"/correct {dm.id} It is calm.")
+    assert eng.log.all()[-1].channel == Channel.SYSTEM
+    assert "player" in eng.log.all()[-1].text
+    eng.handle("/accept 999")
+    assert eng.log.all()[-1].channel == Channel.SYSTEM
+    assert "999" in eng.log.all()[-1].text

@@ -401,6 +401,36 @@ class Engine:
 
     _cmd_item = _cmd_npc
 
+    RULABLE = (Channel.TABLE, Channel.WHISPER, Channel.TO_DM, Channel.ACTION)
+
+    def _ruling_target(self, event_id: int) -> Event:
+        try:
+            target = self.log.get(event_id)
+        except KeyError:
+            raise CommandError(f"no event #{event_id}") from None
+        if target.author not in self.names or target.channel not in self.RULABLE:
+            raise CommandError(
+                f"#{event_id} is not something a player said or did; only player events "
+                "can be accepted or corrected"
+            )
+        return target
+
+    def _post_ruling(self, kind: str, a: dict) -> None:
+        target = self._ruling_target(a["id"])
+        self.log.append(
+            Channel.TABLE,
+            "dm",
+            a["text"] or "",
+            recipients=target.recipients,
+            data={kind: target.id, "target_author": target.author, "target_text": target.text},
+        )
+
+    def _cmd_correct(self, a: dict) -> None:
+        self._post_ruling("corrects", a)
+
+    def _cmd_accept(self, a: dict) -> None:
+        self._post_ruling("accepts", a)
+
     def _cmd_undo(self, a: dict) -> None:
         try:
             self._system(self.state.undo())

@@ -123,3 +123,16 @@ def test_bad_numbers() -> None:
         p("/damage vex lots")
     with pytest.raises(CommandError, match="usage"):
         p("/rest nap")
+
+
+def test_correct_and_accept_grammar() -> None:
+    assert p("/correct 20 The hinges are rusted solid.").args == {
+        "id": 20,
+        "text": "The hinges are rusted solid.",
+    }
+    assert p("/accept 20").args == {"id": 20, "text": None}
+    assert p("/accept #20 Nicely spotted.").args == {"id": 20, "text": "Nicely spotted."}
+    with pytest.raises(CommandError, match="usage"):
+        p("/correct 20")
+    with pytest.raises(CommandError, match="usage"):
+        p("/accept twenty")

@@ -48,6 +48,13 @@ def render_for_dm(event: Event, secrets_hidden: bool, revealed: set[int]) -> Tex
     line = Text(f"#{event.id} ", style="dim")
     style = CHANNEL_STYLE.get(event.channel, "")
     match event.channel:
+        case Channel.TABLE if "corrects" in event.data:
+            line.append(f"DM (correcting #{event.data['corrects']}): ", style="bold white")
+            line.append(event.text)
+        case Channel.TABLE if "accepts" in event.data:
+            line.append(f"DM (confirms #{event.data['accepts']})", style="bold white")
+            if event.text:
+                line.append(f": {event.text}")
         case Channel.TABLE:
             line.append(f"{who}: ", style=_colour(event.author))
             line.append(event.text if event.author == "dm" else f'"{event.text}"')

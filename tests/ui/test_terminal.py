@@ -108,3 +108,11 @@ def test_ctrl_c_answer_no_keeps_playing() -> None:
 
     ui = TerminalUI(Eng(), Console(record=True, color_system=None), ask=ask)
     ui.handle_line("Night falls.")  # must not raise
+
+
+def test_render_correction_and_confirmation() -> None:
+    log = _log()
+    c = log.append(Channel.TABLE, "dm", "The hinges are rusted.", data={"corrects": 4})
+    a = log.append(Channel.TABLE, "dm", "", data={"accepts": 4})
+    assert "DM (correcting #4): The hinges are rusted." in render_for_dm(c, True, set()).plain
+    assert "DM (confirms #4)" in render_for_dm(a, True, set()).plain

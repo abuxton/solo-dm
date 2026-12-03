@@ -23,6 +23,15 @@ You type; the party answers. Plain text is narration to the whole table. Lines s
 | Action | everyone, or private | `#10 » Pip: cast Fire Bolt at gnome` |
 | System | you only | `#11 · Back to you, DM.` |
 
+## Details players add
+
+Players may add small, plausible details about their own character and what they notice, like "the hinges are freshly oiled" or "there's a maker's mark on this sack". Like at a real table, **silence means yes**: anything you don't contradict stands.
+
+- `/accept 20` confirms #20 out loud. Add a note if you like: `/accept 20 Good eye — it's Aldo's mark.`
+- `/correct 20 The hinges are rusted solid.` overrules #20. The correction always wins.
+
+Both go to the same people who saw the original, so a correction to a whisper only reaches the people in that whisper. In each player's prompt the original is marked *confirmed* or *corrected — see below*, so the model stops building on anything you corrected. Only things players said or did can be accepted or corrected. Players are told not to invent major facts (new people, secret passages, outcomes); correct those when they slip through.
+
 ## Secrets
 
 - Start with `--secrets hidden` (the default) or `--secrets visible`.
@@ -55,6 +64,8 @@ You type; the party answers. Plain text is narration to the whole table. Lines s
 | `/segment <n>` | Show the DM notes for a timeline segment |
 | `/show <id>` | Read a location's, NPC's or item's player-facing text to the table |
 | `/scene`, `/npc <id>`, `/item <id>` | Your DM-only notes |
+| `/accept <id> [note]` | Confirm a detail a player added |
+| `/correct <id> <text>` | Overrule a detail a player added; the correction wins |
 | `/undo` | Reverse the last change to the game state |
 | `/save-session` | Write the session log and status now |
 | `/end` | Save and end the session (normally once the party is back at home base) |
