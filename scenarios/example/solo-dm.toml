@@ -14,7 +14,7 @@ host = "http://localhost:11434"
 # The model that plays every AI player in `play`, and drafts scenarios in `import`.
 # `bakeoff` ignores this and uses its --models list instead.
 # Pull it first: ollama pull qwen3:30b-a3b
-name = "qwen3:30b-a3b
+name = "qwen3:30b-a3b"
 
 # 0.0 is predictable, 1.0+ is lively. 0.8 keeps players in character but still varied.
 # (`import` always drafts at 0.2 regardless of this.)
