@@ -1,0 +1,25 @@
+id: tess
+name: Tess
+archetype: guardian
+species: Human
+char_class: Fighter
+subclass: Champion
+level: 3
+background: Soldier
+abilities: {str: 16, dex: 12, con: 14, int: 10, wis: 12, cha: 8}
+saves_proficient: [str, con]
+skills_proficient: [athletics, perception]
+hp_max: 28
+ac: 16
+speed: 30
+weapons:
+  - {name: Longsword, ability: str, damage: 1d8, damage_type: slashing}
+  - {name: Dagger, ability: finesse, damage: 1d4, damage_type: piercing, properties: [finesse, light, thrown]}
+spellcasting: null
+features:
+  - {name: Second Wind, uses: 2, recharge: short, text: "Bonus action: regain 1d10 + fighter level HP."}
+equipment: [chain mail, shield]
+coin: {gp: 10}
+look: Broad-shouldered, scarred knuckles.
+backstory: Former caravan guard.
+personal_goal: Prove she is more than hired muscle.

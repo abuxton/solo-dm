@@ -1,0 +1,31 @@
+id: odo
+name: Odo
+archetype: seeker
+species: Gnome
+char_class: Wizard
+subclass: Evoker
+level: 3
+background: Sage
+abilities: {str: 8, dex: 14, con: 12, int: 16, wis: 12, cha: 10}
+saves_proficient: [int, wis]
+skills_proficient: [arcana, history]
+skills_expertise: [arcana]
+hp_max: 17
+ac: 12
+speed: 30
+weapons:
+  - {name: Quarterstaff, ability: str, damage: 1d6, damage_type: bludgeoning}
+spellcasting:
+  ability: int
+  cantrips:
+    - {name: Fire Bolt, level: 0, attack: true, damage: 1d10, damage_type: fire}
+  prepared:
+    - {name: Burning Hands, level: 1, save: dex, damage: 3d6, damage_type: fire}
+    - {name: Shield, level: 1}
+  slots: {1: 4, 2: 2}
+features: []
+equipment: [spellbook]
+coin: {gp: 5}
+look: Ink-stained fingers.
+backstory: Archive assistant.
+personal_goal: Find a book nobody else has read.
