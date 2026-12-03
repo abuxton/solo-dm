@@ -1,0 +1,24 @@
+# solo-dm settings. Copy to solo-dm.toml (gitignored) and edit.
+
+[model]
+# Ollama server address.
+host = "http://localhost:11434"
+# Ollama model to play every AI player. Required. Run `ollama pull <name>` first,
+# and see `solo-dm bakeoff` for comparing candidates.
+name = "CHANGE-ME"
+# Higher is more varied, lower is more predictable.
+temperature = 0.8
+# Context window in tokens passed to Ollama.
+num_ctx = 16384
+
+[table]
+# Maximum passes over the party in one talk-round before control returns to the DM.
+max_exchanges = 3
+# Number of recent visible events each player sees verbatim; older ones become a recap.
+view_window = 40
+# In combat, allow each player one line of table talk at the end of each round.
+combat_chatter = true
+
+[paths]
+# Where session logs, campaign status and bake-off transcripts are written (gitignored).
+local_dir = "local"

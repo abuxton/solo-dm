@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# solo-dm local output: sessions, campaign status, bake-off transcripts
+local/
+
+# Imported or private scenarios (may contain copyrighted material)
+scenarios/local/*
+!scenarios/local/README.md
+
+# Personal settings
+solo-dm.toml
+
+# Plan execution workspace
+.superpowers/
