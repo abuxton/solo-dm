@@ -1,102 +1,115 @@
 # solo-dm
 
-> An AI-orchestrated tabletop RPG table — a live human Dungeon Master with virtual AI players powered by OpenAI and GitHub Copilot agents.
+> You run the game. A party of AI players, running on a local model on your own machine, plays it.
 
 ## Overview
 
-**solo-dm** enables a tabletop role-playing game (TTRPG) experience where a single human acts as the Dungeon Master (DM) while all player characters are facilitated by orchestrated AI agents. The project leverages OpenAI GPT models and GitHub Copilot agent skills to simulate a full player party, each with distinct personalities, decision-making styles, and in-character voices.
+**solo-dm** lets a human Dungeon Master (DM) run a tabletop roleplaying game for a party of AI players. Each player is a local model (via [Ollama](https://ollama.com)) with an **archetype** personality (Guardian, Seeker, Shadow, Heart or Wildcard) layered on a D&D 5e (2024, SRD 5.2.1) character sheet.
 
-This repository contains:
+A human table is still better. This is for the nights when one isn't available, and an experiment in whether AI players can be good table-mates. Background: [AI Dungeon Masters — But What About AI Players?](https://redcirclegames.co.uk/posts/2026/05/14/ai-dungeon-masters-but-what-about-ai-players.html)
 
-- **Agent skills** — reusable Copilot/OpenAI skill definitions for player characters and game mechanics
-- **System instructions** — prompt engineering and instruction files for each AI actor
-- **Session prompts** — ready-made prompt templates for common game scenarios
-- **Makefile** — automation targets for setting up and running game sessions
-- **Workflows** — CI/CD to validate all markdown content
+What the proof of concept does:
+
+- **The program rolls every die** with [Avrae's `d20` engine](https://github.com/avrae/d20) and keeps every number (HP, spell slots, conditions, initiative). The model never does arithmetic.
+- **Option C rolling.** Attacks and spells roll the moment they are declared. Everything else (searching, persuading, sneaking) comes to you as a request, and you decide whether to roll and which skill applies.
+- **Players talk to each other** on separate channels: table talk, whispers, private notes to the DM and private thoughts. Each player sees only what their character could know, and that is enforced in code, not by asking the model nicely.
+- **Secrets can be masked.** Play with whispers and thoughts hidden (`🔒 #14  Vex whispered to Pip`) or visible, switch mid-session, and reveal them when you like. The session log always has everything.
+- **Open Table style.** Pregenerated characters, a player primer of what they know, a default goal and default action, and self-contained sessions that end back at home base (after the Alexandrian's [Open Table Manifesto](https://thealexandrian.net/wordpress/38643/roleplaying-games/open-table-manifesto)).
+- **A scenario importer** drafts the scenario format from a PDF, DOCX or Markdown module into a gitignored folder for you to review.
+
+The terminal is the first front end. Discord is planned to replace it.
 
 ## Architecture
 
 ```text
-┌─────────────────────────────────────────────────────┐
-│                   Game Session                       │
-│                                                      │
-│   Human DM ──► Orchestrator Agent                   │
-│                      │                              │
-│          ┌───────────┼───────────┐                  │
-│          ▼           ▼           ▼                  │
-│     Player A     Player B     Player C              │
-│   (AI Agent)   (AI Agent)   (AI Agent)              │
-│                                                      │
-│   Rules Engine (System Reference Document)          │
-└─────────────────────────────────────────────────────┘
+┌───────────────────────── solo-dm ──────────────────────────┐
+│                                                            │
+│  Front end (terminal REPL)        later: Discord adapter    │
+│        │  DM input / rendered events                       │
+│        ▼                                                    │
+│  Engine ── Turn loop ── Channel router ── Event log         │
+│     │          │              │                             │
+│     │          ▼              ▼                             │
+│     │     Player agents   Per-player view builder           │
+│     │          │                                            │
+│     │          ▼                                            │
+│     │     Model client (Ollama, JSON schema output)         │
+│     │                                                       │
+│     ├── Dice (avrae/d20)                                    │
+│     ├── Game state (sheets, HP, slots, conditions, init)    │
+│     └── Loaders: party, archetypes, scenario                │
+└────────────────────────────────────────────────────────────┘
 ```
 
-The **Orchestrator Agent** receives narrative input from the DM, routes turns to each Player Agent, collects responses, and returns a unified game-state update. Each **Player Agent** is given a character sheet, personality profile, and skill set, and responds in-character to DM prompts.
+Design: [`docs/superpowers/specs/2026-12-03-local-ai-party-poc-design.md`](docs/superpowers/specs/2026-12-03-local-ai-party-poc-design.md) · Plan: [`docs/superpowers/plans/2026-12-03-local-ai-party-poc.md`](docs/superpowers/plans/2026-12-03-local-ai-party-poc.md)
 
-## Getting Started
+## Quick start
 
-### Prerequisites
-
-- [GNU Make](https://www.gnu.org/software/make/) ≥ 4.0
-- [Node.js](https://nodejs.org/) ≥ 18 (for `markdownlint-cli`)
-- An OpenAI API key (`OPENAI_API_KEY` environment variable)
-- GitHub Copilot access (for Copilot agent skill invocation)
-
-### Installation
+Prerequisites: macOS or Linux, [uv](https://docs.astral.sh/uv/), [Ollama](https://ollama.com), and about 20 GB of memory free for a 14–30B model.
 
 ```bash
 git clone https://github.com/abuxton/solo-dm.git
 cd solo-dm
-make install
+uv sync                                   # Python 3.13 and dependencies
+ollama pull <model>                       # a general chat model; see "Choosing a model"
+cp solo-dm.toml.example solo-dm.toml      # then set model.name = "<model>"
+uv run solo-dm play --scenario scenarios/example --variant heist-watch
 ```
 
-### Running a Session
+Narrate in plain text, use `/check perception` and friends, and type `/help` for every command. [`docs/playing.md`](docs/playing.md) is the full DM guide.
+
+### Choosing a model
+
+Every player shares one model, so it only needs to fit in memory once. Compare candidates on the same scripted scene, with identical dice:
 
 ```bash
-# Start a new campaign session
-make session
-
-# Validate all markdown documents
-make lint
+uv run solo-dm bakeoff --models qwen3:30b-a3b,gemma3:27b
 ```
 
-## Repository Structure
+Transcripts and a summary table land in `local/bakeoff/<timestamp>/`. Read them and fill in the verdict column.
+
+## Your own modules
+
+```bash
+uv run solo-dm import path/to/module.pdf path/to/notes.docx --name my-module --variant guards
+# read scenarios/local/my-module/REVIEW.md, edit the YAML, then:
+uv run solo-dm check scenarios/local/my-module
+uv run solo-dm play --scenario scenarios/local/my-module --variant guards
+```
+
+The importer only drafts. It marks anything it is unsure about as DM-only, does not read maps, and can get things wrong, so review every file.
+
+**`scenarios/local/` is gitignored.** Published modules are usually licensed for personal use only, so anything imported stays on your machine. The importer refuses to write anywhere git would track. Session logs and campaign status go in `local/`, which is gitignored too.
+
+## Repository layout
 
 ```text
-solo-dm/
-├── .github/
-│   ├── copilot-instructions.md   # Copilot agent global instructions
-│   └── workflows/
-│       └── markdown-lint.yml     # Markdown validation CI workflow
-├── docs/
-│   ├── skills/                   # Agent skill definitions
-│   │   ├── player-agent-skill.md
-│   │   └── dm-assistant-skill.md
-│   ├── instructions/             # System & character instructions
-│   │   ├── system-instructions.md
-│   │   └── player-instructions.md
-│   ├── prompts/                  # Reusable prompt templates
-│   │   ├── session-start.md
-│   │   └── combat.md
-│   └── related-projects.md      # Curated list of related GitHub projects
-├── Makefile                      # Game session automation
-├── .markdownlint.yml             # Markdownlint rule configuration
-├── LICENSE
-└── README.md
+src/solo_dm/        engine, players, dice, state, scenario loader, importer, terminal UI, CLI
+archetypes/         the five archetype personalities (YAML)
+party/starter/      level-3 pregenerated party (YAML)
+scenarios/example/  The Granary Watch, a tiny original scenario
+scenarios/local/    your imported scenarios (gitignored)
+tests/              pytest suite; no model needed (scripted fake client)
+docs/               DM guide, design spec and implementation plan
 ```
 
-## Game System
+## Development
 
-This project is designed to be system-agnostic but ships with examples built around the [Systems Reference Document (SRD) 5.1](https://dnd.wizards.com/resources/systems-reference-document) for D&D 5e under the Creative Commons license. The `docs/instructions/` files can be adapted for any TTRPG system.
+```bash
+make test     # uv run pytest
+make lint     # markdownlint + ruff
+```
 
-## Related Projects
+See [`AGENTS.md`](AGENTS.md) for contributor and coding-agent rules.
 
-See [`docs/related-projects.md`](docs/related-projects.md) for a curated list of relevant GitHub projects, tools, and SRD resources.
+## Related projects
 
-## Contributing
+See [`docs/related-projects.md`](docs/related-projects.md).
 
-Contributions are welcome. Please open an issue first to discuss proposed changes.
+## Licence and attribution
 
-## License
+The solo-dm code and original content are released into the public domain. See [LICENSE](LICENSE).
 
-This project is released into the public domain. See [LICENSE](LICENSE) for details.
+This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at <https://www.dndbeyond.com/srd>. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at <https://creativecommons.org/licenses/by/4.0/legalcode>.
+
+Dice are rolled with [d20](https://github.com/avrae/d20) by the Avrae team (MIT).
