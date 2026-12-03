@@ -28,3 +28,34 @@ def state(fighter_sheet: CharacterSheet, wizard_sheet: CharacterSheet) -> GameSt
 @pytest.fixture
 def starter_state() -> GameState:
     return GameState.from_sheets(load_party(ROOT / "party" / "starter").members)
+
+
+SENTINEL = "DMONLY-SENTINEL"
+
+
+def make_sentinel_scenario(dest: Path) -> Path:
+    """Copy the example scenario and plant SENTINEL in every DM-only field."""
+    import shutil
+
+    import yaml
+
+    src = ROOT / "scenarios" / "example"
+    shutil.copytree(src, dest)
+    for name in ("locations.yaml", "npcs.yaml", "items.yaml"):
+        entries = yaml.safe_load((dest / name).read_text())
+        for e in entries:
+            e["dm"] = f"{SENTINEL} {e['dm']}"
+        (dest / name).write_text(yaml.safe_dump(entries))
+    vpath = dest / "variants" / "heist-watch.yaml"
+    variant = yaml.safe_load(vpath.read_text())
+    variant["start"] = f"{SENTINEL} {variant['start']}"
+    for seg in variant["timeline"]:
+        seg["dm"] = f"{SENTINEL} {seg['dm']}"
+    vpath.write_text(yaml.safe_dump(variant))
+    (dest / "dm_notes.md").write_text(f"{SENTINEL}\n" + (dest / "dm_notes.md").read_text())
+    return dest
+
+
+@pytest.fixture
+def sentinel_dir(tmp_path: Path) -> Path:
+    return make_sentinel_scenario(tmp_path / "sentinel")

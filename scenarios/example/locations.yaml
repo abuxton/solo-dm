@@ -1,0 +1,16 @@
+- id: yard
+  name: Granary Yard
+  public: A muddy, lantern-lit yard between the granary, the mill house and a lean-to stable. A gate opens onto the village lane.
+  dm: The gate latch is broken; it only looks shut. Cart tracks in the mud are fresh.
+- id: granary
+  name: The Granary
+  public: A tall timber barn on stone staddles, stacked with sacks to the rafters. It smells of dust and mice.
+  dm: A loose board at the back lets a small person squeeze in. Three sacks are already gone tonight.
+- id: millhouse
+  name: Mill House
+  public: The miller's house, dark except for a candle in the upstairs window.
+  dm: The miller is awake, counting coins he should not have.
+- id: stable
+  name: Lean-to Stable
+  public: A stable with one old pony and a handcart.
+  dm: The handcart's wheels are freshly greased with goose fat.

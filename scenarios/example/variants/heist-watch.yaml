@@ -1,0 +1,15 @@
+id: heist-watch
+name: Night watch
+start: >-
+  Start at dusk in the yard. The reeve hands over the lantern, says "Dawn's at six, don't
+  fall asleep," and leaves. The miller waves from his window.
+timeline:
+  - segment: 1
+    title: Dusk
+    dm: Quiet. A loose board creaks at the back of the granary if anyone listens there.
+  - segment: 2
+    title: Midnight
+    dm: Wren slips in through the loose board. If spotted, she runs for the stable.
+  - segment: 3
+    title: Before dawn
+    dm: The trader's cart rolls up the lane and the miller comes out to meet it with a sack on his shoulder.

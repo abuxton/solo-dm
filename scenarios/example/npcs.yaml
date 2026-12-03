@@ -1,0 +1,12 @@
+- id: reeve
+  name: Reeve Hollis
+  public: The village reeve, tired and short-tempered, who hired you.
+  dm: Suspects the miller but has no proof and owes him money.
+- id: miller
+  name: Aldo the Miller
+  public: A big, friendly man with flour in his eyebrows.
+  dm: Has been selling sacks to a trader from the next valley. Will deny everything, then bargain.
+- id: mouse
+  name: Wren
+  public: null
+  dm: A hungry nine-year-old who squeezes through the loose board for a handful of grain each night. Terrified of being caught.

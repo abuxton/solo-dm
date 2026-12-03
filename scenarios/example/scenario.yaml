@@ -1,0 +1,11 @@
+title: The Granary Watch
+system: dnd5e-2024
+level: 3
+home_base: The Millstone, the village inn at Harrow Ford, where the reeve pays the party's board.
+premise: >-
+  Harrow Ford's harvest is in, and the granary holds the whole village's winter grain.
+  Sacks have been going missing at night. The reeve has hired the party to keep watch
+  from dusk to dawn.
+default_goal: Keep the grain safe until dawn and find out who has been taking it.
+default_action: Patrol the yard, check a building, or talk to someone who is awake.
+variants: [heist-watch]

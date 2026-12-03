@@ -1,0 +1,8 @@
+- id: ledger
+  name: The Miller's Tally
+  public: A greasy wax tablet scratched with tally marks.
+  dm: The tally shows forty sacks sold — far more than any child could carry.
+- id: lantern
+  name: Watch Lantern
+  public: A shuttered lantern lent by the reeve.
+  dm: Plain lantern; nothing special.

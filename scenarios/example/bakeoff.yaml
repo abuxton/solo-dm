@@ -1,0 +1,11 @@
+# Scripted DM inputs for `solo-dm bakeoff`. Each line is entered in order.
+- "Dusk settles over the granary yard. Reeve Hollis hands you a shuttered lantern. \"Dawn's at six. Don't fall asleep.\" What do you do?"
+- "/check perception"
+- "Around midnight, someone hears a board creak at the back of the granary."
+- "/to vex You notice small muddy footprints leading to the stable."
+- "A small figure darts out of the granary towards the stable with a sack."
+- "/combat start"
+- "/init wren 14"
+- "/next"
+- "/combat end"
+- "The figure is a thin girl, maybe nine, clutching a half-empty sack. She is shaking."
