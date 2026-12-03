@@ -59,3 +59,22 @@ def make_sentinel_scenario(dest: Path) -> Path:
 @pytest.fixture
 def sentinel_dir(tmp_path: Path) -> Path:
     return make_sentinel_scenario(tmp_path / "sentinel")
+
+
+def reply_json(**overrides: object) -> str:
+    """A valid PlayerReply as JSON; override any top-level field or action."""
+    import json
+
+    base: dict = {
+        "thought": "thinking",
+        "say": None,
+        "whispers": [],
+        "to_dm": None,
+        "action": {"kind": "none", "name": None, "target": None, "detail": "", "slot_level": None},
+        "pass": False,
+    }
+    action = overrides.pop("action", None)
+    if action:
+        base["action"].update(action)
+    base.update(overrides)
+    return json.dumps(base)
