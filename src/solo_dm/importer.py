@@ -10,13 +10,13 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ValidationError
 
 from solo_dm.model_client import ModelClient
-from solo_dm.scenario import EntryFile, ScenarioFile, VariantFile, check_scenario
+from solo_dm.scenario import ScenarioFile, VariantFile, check_scenario
 
 SUPPORTED = (".pdf", ".docx", ".md", ".txt")
 
@@ -33,8 +33,16 @@ class DraftError(RuntimeError):
     """The model could not produce a valid draft for one of the scenario files."""
 
 
-class EntryList(BaseModel):
-    entries: list[EntryFile]
+class KindEntry(BaseModel):
+    kind: Literal["location", "npc", "item"]
+    id: str
+    name: str
+    public: str | None = None
+    dm: str = ""
+
+
+class KindEntryList(BaseModel):
+    entries: list[KindEntry]
 
 
 class PrimerFile(BaseModel):
@@ -59,19 +67,14 @@ TASKS: list[tuple[str, type[BaseModel], str]] = [
         'The scenario overview: title, system (use "dnd5e-2024"), recommended level, home base (where the party starts and returns), premise (what the players know at the start), default goal (what the party is trying to do), default action (something any character can always do when unsure, such as patrol a room or follow a lead).',
     ),
     (
-        "locations",
-        EntryList,
-        "Every location: places a character can stand in, such as rooms, halls, corridors, yards, buildings and tunnels. Not people, creatures, monsters, objects, treasures, documents or organisations. Each with id, name, public read-aloud text (or null) and dm-only notes.",
-    ),
-    (
-        "npcs",
-        EntryList,
-        "Every person or creature: named or notable non-player characters, guards, staff, and monsters (including things that act, such as a mimic, animated armour or a living statue). Not places, rooms, objects, treasures, documents or organisations. Each with id, name, public description (or null) and dm-only notes (motives, secrets, what they do).",
-    ),
-    (
-        "items",
-        EntryList,
-        "Every notable object: weapons, treasures, magic items, auction lots, keys, letters and documents. Not places, rooms, people, creatures or monsters. Each with id, name, public description (or null) and dm-only notes (properties, curses, where it is).",
+        "entries",
+        KindEntryList,
+        "Every place, person, creature and notable object in the adventure, each listed exactly once with the one kind that fits best. "
+        'kind "location": a place a character can stand in (room, hall, corridor, yard, building, tunnel). '
+        'kind "npc": a person or creature, including guards, staff and monsters, and things that act (a mimic, animated armour, a living statue). '
+        'kind "item": an object (weapon, treasure, magic item, auction lot, key, letter, document). '
+        "Organisations, events and ideas are not entries. "
+        "Each with kind, id, name, public text (or null) and dm-only notes.",
     ),
     (
         "variant",
@@ -140,10 +143,12 @@ def _chunks(text: str, limit: int) -> list[str]:
     return out
 
 
-def _merge_list(existing: list, items: list) -> None:
+def _merge_list(existing: list, items: list, dropped: list[str] | None = None) -> None:
     for item in items:
         if isinstance(item, dict) and item.get("id") is not None:
             if any(isinstance(e, dict) and e.get("id") == item["id"] for e in existing):
+                if dropped is not None:
+                    dropped.append(item["id"])
                 continue
         elif isinstance(item, dict) and item.get("segment") is not None:
             if any(isinstance(e, dict) and e.get("segment") == item["segment"] for e in existing):
@@ -153,12 +158,12 @@ def _merge_list(existing: list, items: list) -> None:
         existing.sort(key=lambda e: e["segment"])
 
 
-def _merge(results: list[dict[str, Any]]) -> dict[str, Any]:
+def _merge(results: list[dict[str, Any]], dropped: list[str] | None = None) -> dict[str, Any]:
     merged: dict[str, Any] = {}
     for res in results:
         for key, value in res.items():
             if isinstance(value, list):
-                _merge_list(merged.setdefault(key, []), value)
+                _merge_list(merged.setdefault(key, []), value, dropped)
             elif key == "notes" and value:
                 merged[key] = f"{merged[key]}\n\n{value}" if merged.get(key) else value
             elif value not in (None, "") and merged.get(key) in (None, ""):
@@ -250,10 +255,13 @@ def _review(
         "",
         "## Duplicates removed",
         "",
-        "The model put these ids in more than one file; only the first was kept:",
+        "The model listed these ids more than once; only the first was kept:",
         "",
     ]
-    lines += [f"- `{i}` (dropped from {k})" for k, i in dropped] or ["- none"]
+    lines += [
+        f"- `{i}` (listed more than once)" if k == "entries" else f"- `{i}` (dropped from {k})"
+        for k, i in dropped
+    ] or ["- none"]
     lines += ["", "## Left empty by the model", ""]
     lines += [f"- {f}" for f in empty] or ["- nothing"]
     lines += [
@@ -287,9 +295,9 @@ def draft_scenario(
     chunks = _chunks(text, num_ctx * 4 // 2)
 
     data: dict[str, dict[str, Any]] = {}
+    repeated: list[str] = []
     for key, model, instruction in TASKS:
         results = []
-        filed = _already_filed(data) if key in ("npcs", "items") else ""
         for i, chunk in enumerate(chunks, 1):
             part = f" (part {i} of {len(chunks)})" if len(chunks) > 1 else ""
             messages = [
@@ -297,12 +305,21 @@ def draft_scenario(
                 {
                     "role": "user",
                     "content": f"Source material{part}:\n\n{chunk}\n\n---\nVariant: {variant}\n"
-                    f"{filed}Produce: {instruction}",
+                    f"Produce: {instruction}",
                 },
             ]
             results.append(_generate_valid(client, messages, model, key))
-        data[key] = _merge(results)
-    dropped = _drop_cross_file_duplicates(data)
+        data[key] = _merge(results, repeated if key == "entries" else None)
+    entries = data.pop("entries", {}).get("entries", [])
+    for key, kind in (("locations", "location"), ("npcs", "npc"), ("items", "item")):
+        data[key] = {
+            "entries": [
+                {k: v for k, v in e.items() if k != "kind"}
+                for e in entries
+                if e.get("kind") == kind
+            ]
+        }
+    dropped = [("entries", i) for i in repeated] + _drop_cross_file_duplicates(data)
 
     tmp = out_root / f".{name}.tmp"
     if tmp.exists():
@@ -317,17 +334,6 @@ def draft_scenario(
     tmp.rename(target)
     (target / "REVIEW.md").write_text(_review(target, data, [Path(p) for p in sources], dropped))
     return target
-
-
-def _already_filed(data: dict[str, dict[str, Any]]) -> str:
-    """Tell later entry calls what earlier ones filed, so each thing lands in one file."""
-    lines = []
-    for key in ("locations", "npcs"):
-        entries = data.get(key, {}).get("entries", [])
-        if entries:
-            listed = ", ".join(f"{e.get('id')} ({e.get('name', '')})" for e in entries)
-            lines.append(f"Already filed as {key} — do not list these again: {listed}")
-    return ("\n".join(lines) + "\n") if lines else ""
 
 
 def _generate_valid(

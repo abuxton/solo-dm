@@ -14,7 +14,8 @@ SENTENCE = "The Lantern Inn sits at the crossroads."
 
 
 def scripted_replies(public_for_cellar: bool = False) -> list[str]:
-    cellar = {"id": "cellar", "name": "Cellar", "dm": "A smuggler's tunnel."}
+    """Replies in call order: scenario, entries, variant, primer, notes."""
+    cellar = {"kind": "location", "id": "cellar", "name": "Cellar", "dm": "A smuggler's tunnel."}
     if public_for_cellar:
         cellar["public"] = "A damp cellar."
     return [
@@ -34,19 +35,23 @@ def scripted_replies(public_for_cellar: bool = False) -> list[str]:
             {
                 "entries": [
                     {
+                        "kind": "location",
                         "id": "common",
                         "name": "Common Room",
                         "public": "A warm, smoky room.",
                         "dm": "",
                     },
                     cellar,
+                    {
+                        "kind": "npc",
+                        "id": "mags",
+                        "name": "Mags",
+                        "public": None,
+                        "dm": "The kidnapper.",
+                    },
                 ]
             }
         ),
-        json.dumps(
-            {"entries": [{"id": "mags", "name": "Mags", "public": None, "dm": "The kidnapper."}]}
-        ),
-        json.dumps({"entries": []}),
         json.dumps(
             {
                 "id": "x",
@@ -169,12 +174,18 @@ def test_long_source_is_chunked_and_merged(ignored_root: Path, tmp_path: Path) -
     chunked = []
     for r in replies:
         chunked += [r, r]
-    # second chunk's locations add a new entry and repeat 'common'
+    # second chunk's entries add a new location and repeat 'common'
     chunked[3] = json.dumps(
         {
             "entries": [
-                {"id": "common", "name": "Dup", "public": None, "dm": "dup"},
-                {"id": "attic", "name": "Attic", "public": None, "dm": "Dusty."},
+                {"kind": "location", "id": "common", "name": "Dup", "public": None, "dm": "dup"},
+                {
+                    "kind": "location",
+                    "id": "attic",
+                    "name": "Attic",
+                    "public": None,
+                    "dm": "Dusty.",
+                },
             ]
         }
     )
@@ -184,7 +195,7 @@ def test_long_source_is_chunked_and_merged(ignored_root: Path, tmp_path: Path) -
     )
     ids = [e["id"] for e in yaml.safe_load((out / "locations.yaml").read_text())]
     assert ids == ["common", "cellar", "attic"]
-    assert len(client.calls) == 14
+    assert len(client.calls) == 10
 
 
 def test_encrypted_pdf_gives_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -228,7 +239,7 @@ def test_merge_keeps_every_timeline_segment() -> None:
 
 def test_draft_keeps_all_segments(ignored_root: Path) -> None:
     replies = scripted_replies()
-    replies[4] = json.dumps(
+    replies[2] = json.dumps(
         {
             "id": "x",
             "name": "Investigators",
@@ -246,13 +257,26 @@ def test_draft_keeps_all_segments(ignored_root: Path) -> None:
     assert [s.segment for s in load_scenario(out, "investigators").dm.timeline] == [1, 2, 3, 4]
 
 
-def test_cross_file_duplicates_dropped_and_reported(ignored_root: Path) -> None:
+def test_same_id_in_two_kinds_dropped_and_reported(ignored_root: Path) -> None:
     replies = scripted_replies()
-    replies[3] = json.dumps(
+    replies[1] = json.dumps(
         {
             "entries": [
-                {"id": "common", "name": "Common Room", "public": None, "dm": "dup of a location"},
-                {"id": "ale", "name": "Ale", "public": None, "dm": "Strong."},
+                {
+                    "kind": "location",
+                    "id": "common",
+                    "name": "Common Room",
+                    "public": None,
+                    "dm": "",
+                },
+                {
+                    "kind": "item",
+                    "id": "common",
+                    "name": "Common Room",
+                    "public": None,
+                    "dm": "dup",
+                },
+                {"kind": "item", "id": "ale", "name": "Ale", "public": None, "dm": "Strong."},
             ]
         }
     )
@@ -295,7 +319,7 @@ def test_invalid_json_twice_is_clean_error_and_keeps_old_draft(ignored_root: Pat
     (first / "dm_notes.md").write_text("MY HAND EDITS")
     bad = scripted_replies()
     bad[1:1] = ['{"entries": [', '{"entries": [']
-    with pytest.raises(DraftError, match="locations"):
+    with pytest.raises(DraftError, match="entries"):
         draft_scenario(
             [FIX / "source.md"],
             "lantern",
@@ -308,23 +332,26 @@ def test_invalid_json_twice_is_clean_error_and_keeps_old_draft(ignored_root: Pat
     assert not [p for p in ignored_root.iterdir() if p.name.startswith(".lantern")]
 
 
-def test_later_calls_see_entries_already_filed(ignored_root: Path) -> None:
+def test_entries_classified_in_one_call(ignored_root: Path) -> None:
     client = ScriptedClient(scripted_replies())
-    draft_scenario([FIX / "source.md"], "lantern", "investigators", client, out_root=ignored_root)
-    locations_msg = client.calls[1][0][-1]["content"]
-    npcs_msg = client.calls[2][0][-1]["content"]
-    items_msg = client.calls[3][0][-1]["content"]
-    assert "Already filed" not in locations_msg
-    assert "Already filed as locations" in npcs_msg
-    assert "common (Common Room)" in npcs_msg and "cellar (Cellar)" in npcs_msg
-    assert "Already filed as locations" in items_msg and "Already filed as npcs" in items_msg
-    assert "mags (Mags)" in items_msg
+    out = draft_scenario(
+        [FIX / "source.md"], "lantern", "investigators", client, out_root=ignored_root
+    )
+    assert len(client.calls) == 5
+    schema = json.dumps(client.calls[1][1])
+    assert '"location"' in schema and '"npc"' in schema and '"item"' in schema
+    locs = [e["id"] for e in yaml.safe_load((out / "locations.yaml").read_text())]
+    npcs = yaml.safe_load((out / "npcs.yaml").read_text())
+    assert locs == ["common", "cellar"]
+    assert [e["id"] for e in npcs] == ["mags"] and "kind" not in npcs[0]
+    assert yaml.safe_load((out / "items.yaml").read_text()) == []
 
 
-def test_instructions_say_what_does_not_belong() -> None:
+def test_entries_instruction_defines_each_kind() -> None:
     from solo_dm.importer import TASKS
 
     text = {key: instruction for key, _, instruction in TASKS}
-    assert "Not people" in text["locations"] and "objects" in text["locations"]
-    assert "Not places" in text["npcs"] and "objects" in text["npcs"]
-    assert "Not places" in text["items"] and "people" in text["items"]
+    assert set(text) == {"scenario", "entries", "variant", "primer", "notes"}
+    e = text["entries"]
+    assert "location" in e and "npc" in e and "item" in e
+    assert "exactly once" in e
