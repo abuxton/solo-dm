@@ -68,7 +68,9 @@ def run_bakeoff(
     variant: str = "heist-watch",
 ) -> list[BakeoffResult]:
     m = settings.model
-    factory = client_factory or (lambda name: OllamaClient(m.host, name, m.temperature, m.num_ctx))
+    factory = client_factory or (
+        lambda name: OllamaClient(m.host, name, m.temperature, m.num_ctx, think=m.think)
+    )
     lines = yaml.safe_load(Path(scene).read_text())
     out_dir = Path(settings.paths.local_dir) / "bakeoff" / f"{datetime.now():%Y-%m-%d_%H%M%S}"
     out_dir.mkdir(parents=True, exist_ok=True)

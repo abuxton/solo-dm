@@ -59,3 +59,43 @@ def test_generate_passes_schema_and_options(monkeypatch: pytest.MonkeyPatch) -> 
     assert seen["model"] == "mymodel:7b"
     assert seen["format"] == {"type": "object"}
     assert seen["options"] == {"temperature": 0.8, "num_ctx": 4096}
+
+
+def test_think_omitted_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = {}
+
+    def fake_chat(self, **kwargs):  # noqa: ANN001
+        seen.update(kwargs)
+        return SimpleNamespace(message=SimpleNamespace(content="{}"))
+
+    monkeypatch.setattr(ollama.Client, "chat", fake_chat)
+    _client().generate([{"role": "user", "content": "x"}])
+    assert "think" not in seen
+
+
+def test_think_false_passed_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = {}
+
+    def fake_chat(self, **kwargs):  # noqa: ANN001
+        seen.update(kwargs)
+        return SimpleNamespace(message=SimpleNamespace(content="{}"))
+
+    monkeypatch.setattr(ollama.Client, "chat", fake_chat)
+    OllamaClient("http://x", "qwen3:30b-a3b", 0.8, 4096, think=False).generate([])
+    assert seen["think"] is False
+
+
+def test_think_retried_without_flag_if_model_rejects_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def fake_chat(self, **kwargs):  # noqa: ANN001
+        calls.append(dict(kwargs))
+        if "think" in kwargs:
+            raise ollama.ResponseError('"gemma3:27b" does not support thinking')
+        return SimpleNamespace(message=SimpleNamespace(content="{}"))
+
+    monkeypatch.setattr(ollama.Client, "chat", fake_chat)
+    client = OllamaClient("http://x", "gemma3:27b", 0.8, 4096, think=False)
+    assert client.generate([]) == "{}"
+    assert client.generate([]) == "{}"
+    assert ["think" in c for c in calls] == [True, False, False]

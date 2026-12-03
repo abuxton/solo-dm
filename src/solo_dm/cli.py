@@ -43,7 +43,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"solo-dm: {exc}")
         return 2
     m = settings.model
-    client = OllamaClient(m.host, m.name, m.temperature, m.num_ctx)
+    client = OllamaClient(m.host, m.name, m.temperature, m.num_ctx, think=m.think)
     try:
         client.preflight()
     except ModelUnavailable as exc:
@@ -85,7 +85,7 @@ def _cmd_import(args: argparse.Namespace) -> int:
         print(f"solo-dm: {exc}")
         return 2
     m = settings.model
-    client = OllamaClient(m.host, m.name, 0.2, m.num_ctx)
+    client = OllamaClient(m.host, m.name, 0.2, m.num_ctx, think=m.think)
     try:
         client.preflight()
         print(f"Drafting {args.name!r} from {len(args.files)} file(s) with {m.name}…")

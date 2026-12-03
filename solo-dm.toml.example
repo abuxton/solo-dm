@@ -10,6 +10,10 @@ name = "CHANGE-ME"
 temperature = 0.8
 # Context window in tokens passed to Ollama.
 num_ctx = 16384
+# Thinking models (e.g. qwen3) reason before answering: better decisions, much slower turns.
+# true/false forces it on/off; leave it out to use the model's default. Models without a
+# thinking mode ignore this.
+# think = false
 
 [table]
 # Maximum passes over the party in one talk-round before control returns to the DM.

@@ -17,6 +17,8 @@ class ModelSettings(BaseModel):
     name: str
     temperature: float = 0.8
     num_ctx: int = 16384
+    # True/False turns a thinking model's reasoning on/off; None leaves the model's default.
+    think: bool | None = None
 
 
 class TableSettings(BaseModel):

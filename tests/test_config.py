@@ -43,3 +43,11 @@ def test_example_bakeoff_config_is_complete_and_committable() -> None:
         assert key in raw, f"{key} missing from the example config"
     ignored = subprocess.run(["git", "check-ignore", "-q", str(path)], cwd=root).returncode == 0
     assert not ignored, "the example config must not be gitignored"
+
+
+def test_think_setting_optional(tmp_path: Path) -> None:
+    cfg = tmp_path / "solo-dm.toml"
+    cfg.write_text('[model]\nname = "x"\n')
+    assert load_settings(cfg).model.think is None
+    cfg.write_text('[model]\nname = "x"\nthink = false\n')
+    assert load_settings(cfg).model.think is False
