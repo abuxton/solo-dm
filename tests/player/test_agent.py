@@ -85,3 +85,32 @@ def test_view_window_limits_verbatim_events(starter_state: GameState) -> None:
     verbatim = user.split("Recent events you witnessed:")[1]
     assert "narration-49" in verbatim and "narration-10" in verbatim
     assert "narration-09" not in verbatim
+
+
+class Exploding:
+    def __init__(self, exc: BaseException) -> None:
+        self.exc = exc
+
+    def generate(self, messages: list[dict], schema: dict | None = None) -> str:
+        raise self.exc
+
+
+def test_model_error_becomes_pass_with_warning(starter_state: GameState) -> None:
+    agent = PlayerAgent("pip", ARCS["seeker"], Exploding(ConnectionError("refused")), 40)
+    reply, warnings = agent.decide(starter_state, SC, EventLog(), PARTY, "x")
+    assert reply.pass_ is True
+    assert len(warnings) == 1 and "model" in warnings[0].lower() and "refused" in warnings[0]
+
+
+def test_recap_error_keeps_going(starter_state: GameState) -> None:
+    log = _busy_log()
+
+    class RecapFails:
+        def generate(self, messages: list[dict], schema: dict | None = None) -> str:
+            if schema is None:
+                raise ConnectionError("down")
+            return reply_json(say="Still here.")
+
+    agent = PlayerAgent("pip", ARCS["seeker"], RecapFails(), 40)
+    reply, _ = agent.decide(starter_state, SC, log, PARTY, "x")
+    assert reply.say == "Still here."

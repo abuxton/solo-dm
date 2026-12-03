@@ -216,3 +216,93 @@ def test_unreadable_docx_gives_clear_error(tmp_path: Path) -> None:
     bad.write_bytes(b"not a docx")
     with pytest.raises(SourceError, match="broken.docx"):
         extract_text(bad)
+
+
+def test_merge_keeps_every_timeline_segment() -> None:
+    from solo_dm.importer import _merge
+
+    segs = [{"segment": n, "title": f"S{n}", "dm": "x"} for n in (1, 2, 3, 4)]
+    merged = _merge([{"start": "go", "timeline": segs[:3]}, {"start": "", "timeline": segs[2:]}])
+    assert [s["segment"] for s in merged["timeline"]] == [1, 2, 3, 4]
+
+
+def test_draft_keeps_all_segments(ignored_root: Path) -> None:
+    replies = scripted_replies()
+    replies[4] = json.dumps(
+        {
+            "id": "x",
+            "name": "Investigators",
+            "start": "s",
+            "timeline": [{"segment": n, "title": f"T{n}", "dm": "d"} for n in (1, 2, 3, 4)],
+        }
+    )
+    out = draft_scenario(
+        [FIX / "source.md"],
+        "lantern",
+        "investigators",
+        ScriptedClient(replies),
+        out_root=ignored_root,
+    )
+    assert [s.segment for s in load_scenario(out, "investigators").dm.timeline] == [1, 2, 3, 4]
+
+
+def test_cross_file_duplicates_dropped_and_reported(ignored_root: Path) -> None:
+    replies = scripted_replies()
+    replies[3] = json.dumps(
+        {
+            "entries": [
+                {"id": "common", "name": "Common Room", "public": None, "dm": "dup of a location"},
+                {"id": "ale", "name": "Ale", "public": None, "dm": "Strong."},
+            ]
+        }
+    )
+    out = draft_scenario(
+        [FIX / "source.md"],
+        "lantern",
+        "investigators",
+        ScriptedClient(replies),
+        out_root=ignored_root,
+    )
+    items = [e["id"] for e in yaml.safe_load((out / "items.yaml").read_text())]
+    assert items == ["ale"]
+    assert "common" in (out / "REVIEW.md").read_text().split("Duplicates removed")[1]
+    from solo_dm.scenario import check_scenario
+
+    assert check_scenario(out) == []
+
+
+def test_invalid_json_retried_once(ignored_root: Path) -> None:
+    replies = scripted_replies()
+    replies.insert(1, '{"entries": [{"id": "a"')  # truncated locations reply, then the good one
+    client = ScriptedClient(replies)
+    out = draft_scenario(
+        [FIX / "source.md"], "lantern", "investigators", client, out_root=ignored_root
+    )
+    assert load_scenario(out, "investigators").player.title == "The Lantern Inn"
+    assert "invalid" in client.calls[2][0][-1]["content"]
+
+
+def test_invalid_json_twice_is_clean_error_and_keeps_old_draft(ignored_root: Path) -> None:
+    from solo_dm.importer import DraftError
+
+    first = draft_scenario(
+        [FIX / "source.md"],
+        "lantern",
+        "investigators",
+        ScriptedClient(scripted_replies()),
+        out_root=ignored_root,
+    )
+    (first / "dm_notes.md").write_text("MY HAND EDITS")
+    bad = scripted_replies()
+    bad[1:1] = ['{"entries": [', '{"entries": [']
+    with pytest.raises(DraftError, match="locations"):
+        draft_scenario(
+            [FIX / "source.md"],
+            "lantern",
+            "investigators",
+            ScriptedClient(bad),
+            out_root=ignored_root,
+            force=True,
+        )
+    assert (first / "dm_notes.md").read_text() == "MY HAND EDITS"
+    assert not [p for p in ignored_root.iterdir() if p.name.startswith(".lantern")]

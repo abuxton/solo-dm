@@ -132,3 +132,11 @@ def test_validate_check_skill_names(state: GameState) -> None:
         reply(action=Action(kind="check", name="lockpicking")), state.pc("tess"), PARTY
     )
     assert any("lockpicking" in e for e in errs)
+
+
+def test_validate_levelled_attack_spell_must_be_cast(starter_state: GameState) -> None:
+    seren = starter_state.pc("seren")
+    seren.slots = {1: 0, 2: 0}
+    r = reply(action=Action(kind="attack", name="Guiding Bolt", target="orc"))
+    errs = validate_reply(r, seren, ["brannoc", "pip", "vex", "seren"])
+    assert any("cast" in e and "Guiding Bolt" in e for e in errs)

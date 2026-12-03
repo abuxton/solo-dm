@@ -79,8 +79,15 @@ def render_for_dm(event: Event, secrets_hidden: bool, revealed: set[int]) -> Tex
 
 
 class TerminalUI:
-    def __init__(self, engine: Any, console: Console | None = None, secrets_hidden: bool = True):
+    def __init__(
+        self,
+        engine: Any,
+        console: Console | None = None,
+        secrets_hidden: bool = True,
+        ask: Any = None,
+    ):
         self.engine = engine
+        self.ask = ask or (lambda prompt: input(prompt))
         self.console = console or Console()
         self.secrets_hidden = secrets_hidden
         self.revealed: set[int] = set()
@@ -137,21 +144,41 @@ class TerminalUI:
         return True
 
     # -- loop -----------------------------------------------------------------------
+    def _confirm_end(self) -> None:
+        self._stop_status()
+        try:
+            answer = self.ask("End session? (y/n) ")
+        except (KeyboardInterrupt, EOFError):
+            answer = "n"
+        if answer.strip().lower().startswith("y"):
+            self.engine.handle("/end")
+        else:
+            self.console.print("· Carrying on. Back to you, DM.", style="dim")
+
+    def handle_line(self, text: str) -> None:
+        if self.handle_display_command(text):
+            return
+        try:
+            self.engine.handle(text)
+        except KeyboardInterrupt:
+            self._stop_status()
+            self.console.print("· Interrupted.", style="dim")
+            self._confirm_end()
+
     def run(self) -> None:
         from prompt_toolkit import PromptSession
         from prompt_toolkit.history import InMemoryHistory
 
         session: PromptSession = PromptSession(history=InMemoryHistory())
+        self.ask = lambda prompt: session.prompt(prompt)
         while not self.engine.ended:
             try:
                 text = session.prompt("DM ▸ ")
             except KeyboardInterrupt:
-                if session.prompt("End session? (y/n) ").strip().lower().startswith("y"):
-                    self.engine.handle("/end")
+                self._confirm_end()
                 continue
             except EOFError:
                 self.engine.handle("/end")
                 break
-            if not self.handle_display_command(text):
-                self.engine.handle(text)
+            self.handle_line(text)
         self._stop_status()

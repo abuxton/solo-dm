@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from solo_dm.model_client import ModelClient
 from solo_dm.scenario import EntryFile, ScenarioFile, VariantFile, check_scenario
@@ -27,6 +27,10 @@ class SourceError(ValueError):
 
 class ImportRefused(RuntimeError):
     """The import would overwrite a draft or write somewhere git could track."""
+
+
+class DraftError(RuntimeError):
+    """The model could not produce a valid draft for one of the scenario files."""
 
 
 class EntryList(BaseModel):
@@ -136,19 +140,25 @@ def _chunks(text: str, limit: int) -> list[str]:
     return out
 
 
+def _merge_list(existing: list, items: list) -> None:
+    for item in items:
+        if isinstance(item, dict) and item.get("id") is not None:
+            if any(isinstance(e, dict) and e.get("id") == item["id"] for e in existing):
+                continue
+        elif isinstance(item, dict) and item.get("segment") is not None:
+            if any(isinstance(e, dict) and e.get("segment") == item["segment"] for e in existing):
+                continue
+        existing.append(item)
+    if existing and all(isinstance(e, dict) and "segment" in e for e in existing):
+        existing.sort(key=lambda e: e["segment"])
+
+
 def _merge(results: list[dict[str, Any]]) -> dict[str, Any]:
     merged: dict[str, Any] = {}
     for res in results:
         for key, value in res.items():
             if isinstance(value, list):
-                existing = merged.setdefault(key, [])
-                ids = {e.get("id") for e in existing if isinstance(e, dict)}
-                for item in value:
-                    if isinstance(item, dict) and item.get("id") in ids:
-                        continue
-                    existing.append(item)
-                    if isinstance(item, dict):
-                        ids.add(item.get("id"))
+                _merge_list(merged.setdefault(key, []), value)
             elif key == "notes" and value:
                 merged[key] = f"{merged[key]}\n\n{value}" if merged.get(key) else value
             elif value not in (None, "") and merged.get(key) in (None, ""):
@@ -156,6 +166,22 @@ def _merge(results: list[dict[str, Any]]) -> dict[str, Any]:
             else:
                 merged.setdefault(key, value)
     return merged
+
+
+def _drop_cross_file_duplicates(data: dict[str, dict[str, Any]]) -> list[tuple[str, str]]:
+    """Keep the first entry for each id across locations, npcs, items (in that order)."""
+    seen: set[str] = set()
+    dropped: list[tuple[str, str]] = []
+    for key in ("locations", "npcs", "items"):
+        kept = []
+        for e in data[key].get("entries", []):
+            if e.get("id") in seen:
+                dropped.append((key, e["id"]))
+                continue
+            seen.add(e.get("id"))
+            kept.append(e)
+        data[key]["entries"] = kept
+    return dropped
 
 
 def _check_target(out_root: Path, target: Path, force: bool) -> None:
@@ -174,13 +200,16 @@ def _check_target(out_root: Path, target: Path, force: bool) -> None:
                 f"{target} is not gitignored, so imported material could be committed. "
                 "Import into scenarios/local/ (or add the folder to .gitignore)."
             )
-    if target.exists():
-        if not force:
-            raise ImportRefused(f"{target} already exists; pass --force to overwrite the draft")
-        shutil.rmtree(target)
+    if target.exists() and not force:
+        raise ImportRefused(f"{target} already exists; pass --force to overwrite the draft")
 
 
-def _review(target: Path, data: dict[str, dict[str, Any]], sources: list[Path]) -> str:
+def _review(
+    target: Path,
+    data: dict[str, dict[str, Any]],
+    sources: list[Path],
+    dropped: list[tuple[str, str]],
+) -> str:
     lines = [
         f"# Review: {target.name}",
         "",
@@ -217,6 +246,14 @@ def _review(target: Path, data: dict[str, dict[str, Any]], sources: list[Path]) 
         for field in fields
         if not data[key].get(field)
     ]
+    lines += [
+        "",
+        "## Duplicates removed",
+        "",
+        "The model put these ids in more than one file; only the first was kept:",
+        "",
+    ]
+    lines += [f"- `{i}` (dropped from {k})" for k, i in dropped] or ["- none"]
     lines += ["", "## Left empty by the model", ""]
     lines += [f"- {f}" for f in empty] or ["- nothing"]
     lines += [
@@ -262,10 +299,52 @@ def draft_scenario(
                     f"Produce: {instruction}",
                 },
             ]
-            raw = client.generate(messages, model.model_json_schema())
-            results.append(model.model_validate_json(raw).model_dump())
+            results.append(_generate_valid(client, messages, model, key))
         data[key] = _merge(results)
+    dropped = _drop_cross_file_duplicates(data)
 
+    tmp = out_root / f".{name}.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    try:
+        _write_draft(tmp, data, variant)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    if target.exists():
+        shutil.rmtree(target)
+    tmp.rename(target)
+    (target / "REVIEW.md").write_text(_review(target, data, [Path(p) for p in sources], dropped))
+    return target
+
+
+def _generate_valid(
+    client: ModelClient, messages: list[dict], model: type[BaseModel], key: str
+) -> dict[str, Any]:
+    raw = client.generate(messages, model.model_json_schema())
+    try:
+        return model.model_validate_json(raw).model_dump()
+    except ValidationError as exc:
+        retry = [
+            *messages,
+            {"role": "assistant", "content": raw},
+            {
+                "role": "user",
+                "content": f"Your last reply was invalid: {exc.errors()[0]['msg']}. "
+                "Reply again with complete, valid JSON.",
+            },
+        ]
+        raw = client.generate(retry, model.model_json_schema())
+        try:
+            return model.model_validate_json(raw).model_dump()
+        except ValidationError as exc2:
+            raise DraftError(
+                f"the model's {key} draft was invalid twice ({exc2.errors()[0]['msg']}); "
+                "nothing was written. Try again, or a model with a larger context."
+            ) from exc2
+
+
+def _write_draft(target: Path, data: dict[str, dict[str, Any]], variant: str) -> None:
     target.mkdir(parents=True)
     (target / "variants").mkdir()
     scenario = data["scenario"] | {"variants": [variant]}
@@ -284,5 +363,3 @@ def draft_scenario(
         data["primer"].get("primer", "") + "\n"
     )
     (target / "dm_notes.md").write_text(data["notes"].get("notes", "") + "\n")
-    (target / "REVIEW.md").write_text(_review(target, data, [Path(p) for p in sources]))
-    return target

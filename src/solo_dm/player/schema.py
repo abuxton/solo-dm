@@ -70,7 +70,12 @@ def validate_reply(reply: PlayerReply, me: CharacterState, party: list[str]) -> 
     sheet = me.sheet
     if act.kind == "attack":
         spell = sheet.find_spell(act.name or "")
-        if sheet.find_weapon(act.name or "") is None and not (spell and spell.attack):
+        if sheet.find_weapon(act.name or "") is None and spell and spell.level > 0:
+            errors.append(
+                f'{spell.name} is a level {spell.level} spell: use action kind "cast" '
+                f'with a slot_level, not "attack"'
+            )
+        elif sheet.find_weapon(act.name or "") is None and not (spell and spell.attack):
             options = [w.name for w in sheet.weapons]
             if sheet.spellcasting:
                 options += [s.name for s in sheet.spellcasting.cantrips if s.attack]

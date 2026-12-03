@@ -75,3 +75,36 @@ def test_display_commands_not_sent_to_engine() -> None:
     assert ui.handle_display_command("/reveal all") is True
     assert ui.handle_display_command("/check perception") is False
     assert ui.handle_display_command("Night falls.") is False
+
+
+def test_ctrl_c_during_engine_handle_offers_end() -> None:
+    calls: list[str] = []
+
+    class Eng:
+        log = _log()
+        ended = False
+
+        def handle(self, text: str) -> None:
+            calls.append(text)
+            if text != "/end":
+                raise KeyboardInterrupt
+
+    console = Console(record=True, width=120, color_system=None)
+    ui = TerminalUI(Eng(), console, ask=lambda prompt: "y")
+    ui.handle_line("Night falls.")
+    assert calls == ["Night falls.", "/end"]
+
+
+def test_ctrl_c_answer_no_keeps_playing() -> None:
+    class Eng:
+        log = _log()
+        ended = False
+
+        def handle(self, text: str) -> None:
+            raise KeyboardInterrupt
+
+    def ask(prompt: str) -> str:
+        raise KeyboardInterrupt  # second Ctrl-C at the confirm prompt
+
+    ui = TerminalUI(Eng(), Console(record=True, color_system=None), ask=ask)
+    ui.handle_line("Night falls.")  # must not raise

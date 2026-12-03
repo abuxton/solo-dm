@@ -62,7 +62,10 @@ class PlayerAgent:
             {"role": "system", "content": RECAP_INSTRUCTIONS.format(name=display)},
             {"role": "user", "content": "\n\n".join(parts)},
         ]
-        self._recap = self.client.generate(messages, None).strip()
+        try:
+            self._recap = self.client.generate(messages, None).strip()
+        except Exception:  # a failed recap only costs context; keep playing
+            return self._recap
         self._recap_upto = new[-1].id
         return self._recap
 
@@ -93,7 +96,11 @@ class PlayerAgent:
                         "Reply again as valid JSON.",
                     },
                 ]
-            raw = self.client.generate(messages, PLAYER_REPLY_SCHEMA)
+            try:
+                raw = self.client.generate(messages, PLAYER_REPLY_SCHEMA)
+            except Exception as exc:  # Ollama down, model unloaded, timeout...
+                warning = f"{me.name} could not reach the model ({exc}); they pass."
+                return pass_reply(), [warning]
             try:
                 reply = parse_reply(raw)
             except ReplyError as exc:

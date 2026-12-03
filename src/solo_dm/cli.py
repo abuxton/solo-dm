@@ -76,7 +76,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
 def _cmd_import(args: argparse.Namespace) -> int:
     from solo_dm.config import ConfigError, load_settings
-    from solo_dm.importer import ImportRefused, SourceError, draft_scenario
+    from solo_dm.importer import DraftError, ImportRefused, SourceError, draft_scenario
     from solo_dm.model_client import ModelUnavailable, OllamaClient
 
     try:
@@ -98,7 +98,7 @@ def _cmd_import(args: argparse.Namespace) -> int:
             num_ctx=m.num_ctx,
             force=args.force,
         )
-    except (ModelUnavailable, SourceError, ImportRefused, FileNotFoundError) as exc:
+    except (ModelUnavailable, SourceError, ImportRefused, DraftError, FileNotFoundError) as exc:
         print(f"solo-dm: {exc}")
         return 2
     print(f"Draft written to {out}. Read {out / 'REVIEW.md'} next.")

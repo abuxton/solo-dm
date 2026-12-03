@@ -224,3 +224,24 @@ def test_reacting_pass_discourages_repeating_actions() -> None:
     eng.handle("Night falls.")
     situation = client.calls[4][0][-1]["content"]
     assert "do not repeat" in situation.lower()
+
+
+def test_negative_damage_or_heal_rejected() -> None:
+    eng, _, _ = make()
+    eng.handle("/heal seren -100")
+    eng.handle("/damage seren -10")
+    assert eng.state.pc("seren").hp == eng.state.pc("seren").sheet.hp_max
+    assert "positive" in eng.log.all()[-1].text
+
+
+def test_model_outage_mid_round_does_not_crash() -> None:
+    class Down:
+        def generate(self, messages: list[dict], schema: dict | None = None) -> str:
+            raise ConnectionError("Ollama went away")
+
+    eng, _, _ = make()
+    for agent in eng.agents.values():
+        agent.client = Down()
+    eng.handle("You enter the tavern.")
+    assert eng.log.all()[-1].text == "Back to you, DM."
+    assert any("Ollama went away" in e.text for e in eng.log.all() if e.channel == Channel.SYSTEM)

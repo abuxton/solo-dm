@@ -178,6 +178,8 @@ class _Parser:
                 if len(tokens) < 2:
                     raise _usage(name)
                 args = {"pc": self.pc(tokens[0]), "n": self.int_arg(name, tokens[1])}
+                if args["n"] <= 0:
+                    raise _usage(name, "the amount must be a positive number")
                 if name == "damage":
                     args["type"] = " ".join(tokens[2:]) or None
                 return Command(name, args)
