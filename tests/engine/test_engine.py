@@ -217,3 +217,10 @@ def test_end_sets_ended() -> None:
     eng, _, _ = make()
     eng.handle("/end")
     assert eng.ended
+
+
+def test_reacting_pass_discourages_repeating_actions() -> None:
+    eng, client, _ = make([reply_json(say="Hm.")] + passes(3) + passes(4))
+    eng.handle("Night falls.")
+    situation = client.calls[4][0][-1]["content"]
+    assert "do not repeat" in situation.lower()

@@ -134,7 +134,11 @@ class Engine:
             situation = (
                 opening
                 if exchange == 0
-                else ("Your party is reacting. Respond if you want to, or pass.")
+                else (
+                    "Your party is reacting to what was just said. "
+                    "Reply to them if you want to, or pass. "
+                    "Do not repeat an action you already declared."
+                )
             )
             activity = False
             for name in order:

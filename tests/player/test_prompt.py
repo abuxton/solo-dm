@@ -91,3 +91,8 @@ def test_prompt_excludes_dm_only_scenario(sentinel_dir: Path, state: GameState) 
     sc = load_scenario(sentinel_dir, "heist-watch")
     msgs = build_player_messages(state.pc("odo"), ARCS["seeker"], sc.player, [], None, "x")
     assert SENTINEL not in _text(msgs)
+
+
+def test_rules_forbid_inventing_world_facts_and_misusing_to_dm() -> None:
+    assert "Only the DM describes the world" in PLAYER_RULES
+    assert "to_dm" in PLAYER_RULES and "only for things you want to keep secret" in PLAYER_RULES
