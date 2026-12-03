@@ -79,8 +79,13 @@ class PlayerAgent:
     ) -> tuple[PlayerReply, list[str]]:
         me = state.pc(self.name)
         visible = log.visible_to(self.name)
-        recent = visible[-self.view_window :] if self.view_window else visible
-        recap = self._update_recap(visible[: len(visible) - len(recent)])
+        unrecapped = [e for e in visible if e.id > self._recap_upto]
+        batch = max(1, self.view_window // 4)
+        if self.view_window and len(unrecapped) > self.view_window + batch:
+            # Fold the oldest events into the recap in batches, not on every turn.
+            self._update_recap(unrecapped[: -self.view_window])
+            unrecapped = [e for e in visible if e.id > self._recap_upto]
+        recent, recap = unrecapped, self._recap
         messages = build_player_messages(me, self.archetype, scenario, recent, recap, situation)
 
         errors: list[str] = []

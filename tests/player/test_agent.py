@@ -50,7 +50,7 @@ def test_decide_two_failures_pass_with_warning(starter_state: GameState) -> None
 
 def _busy_log() -> EventLog:
     log = EventLog()
-    for i in range(50):
+    for i in range(60):
         log.append(Channel.TABLE, "dm", f"narration-{i:02d}")
         if i < 10:
             log.append(
@@ -70,7 +70,7 @@ def test_recap_only_from_own_view(starter_state: GameState) -> None:
     recap_msgs, recap_schema = client.calls[0]
     recap_text = "\n".join(m["content"] for m in recap_msgs)
     assert recap_schema is None
-    assert "narration-00" in recap_text and "narration-09" in recap_text
+    assert "narration-00" in recap_text and "narration-19" in recap_text
     assert "VEX-SECRET" not in recap_text
     assert "RECAP-TEXT" in client.calls[1][0][-1]["content"]
     agent.decide(starter_state, SC, log, PARTY, "x")
@@ -83,8 +83,8 @@ def test_view_window_limits_verbatim_events(starter_state: GameState) -> None:
     agent.decide(starter_state, SC, log, PARTY, "x")
     user = client.calls[1][0][-1]["content"]
     verbatim = user.split("Recent events you witnessed:")[1]
-    assert "narration-49" in verbatim and "narration-10" in verbatim
-    assert "narration-09" not in verbatim
+    assert "narration-59" in verbatim and "narration-20" in verbatim
+    assert "narration-19" not in verbatim
 
 
 class Exploding:
@@ -114,3 +114,20 @@ def test_recap_error_keeps_going(starter_state: GameState) -> None:
     agent = PlayerAgent("pip", ARCS["seeker"], RecapFails(), 40)
     reply, _ = agent.decide(starter_state, SC, log, PARTY, "x")
     assert reply.say == "Still here."
+
+
+def test_recap_refreshes_in_batches_not_every_turn(starter_state: GameState) -> None:
+    log = _busy_log()
+    agent, client = _agent("pip", ["recap-1", reply_json(), reply_json(), "recap-2", reply_json()])
+    agent.decide(starter_state, SC, log, PARTY, "x")  # 60 visible > 40 + 10: recap
+    for i in range(5):
+        log.append(Channel.TABLE, "dm", f"more-{i}")
+    agent.decide(starter_state, SC, log, PARTY, "x")  # 45 unrecapped: no new recap
+    assert [schema for _, schema in client.calls] == [None, client.calls[1][1], client.calls[2][1]]
+    user = client.calls[2][0][-1]["content"]
+    assert "narration-20" in user and "more-4" in user  # nothing lost between recaps
+    for i in range(6):
+        log.append(Channel.TABLE, "dm", f"later-{i}")
+    agent.decide(starter_state, SC, log, PARTY, "x")  # 51 unrecapped > 50: recap again
+    assert client.calls[3][1] is None
+    assert "recap-1" in client.calls[3][0][-1]["content"]
