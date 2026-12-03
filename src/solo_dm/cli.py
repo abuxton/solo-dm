@@ -75,8 +75,34 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
 
 def _cmd_import(args: argparse.Namespace) -> int:
-    print("solo-dm import is not implemented yet")
-    return 2
+    from solo_dm.config import ConfigError, load_settings
+    from solo_dm.importer import ImportRefused, SourceError, draft_scenario
+    from solo_dm.model_client import ModelUnavailable, OllamaClient
+
+    try:
+        settings = load_settings(Path(args.config))
+    except ConfigError as exc:
+        print(f"solo-dm: {exc}")
+        return 2
+    m = settings.model
+    client = OllamaClient(m.host, m.name, 0.2, m.num_ctx)
+    try:
+        client.preflight()
+        print(f"Drafting {args.name!r} from {len(args.files)} file(s) with {m.name}…")
+        out = draft_scenario(
+            [Path(f).expanduser() for f in args.files],
+            args.name,
+            args.variant,
+            client,
+            out_root=Path(args.out),
+            num_ctx=m.num_ctx,
+            force=args.force,
+        )
+    except (ModelUnavailable, SourceError, ImportRefused, FileNotFoundError) as exc:
+        print(f"solo-dm: {exc}")
+        return 2
+    print(f"Draft written to {out}. Read {out / 'REVIEW.md'} next.")
+    return 0
 
 
 def _cmd_bakeoff(args: argparse.Namespace) -> int:
@@ -103,6 +129,12 @@ def build_parser() -> argparse.ArgumentParser:
     check.set_defaults(func=_cmd_check)
 
     imp = sub.add_parser("import", help="draft a scenario into scenarios/local/")
+    imp.add_argument("files", nargs="+", help="PDF, DOCX or Markdown source files")
+    imp.add_argument("--name", required=True, help="scenario folder name")
+    imp.add_argument("--variant", default="guards", help="variant id to draft")
+    imp.add_argument("--out", default=str(PROJECT_ROOT / "scenarios" / "local"))
+    imp.add_argument("--force", action="store_true", help="overwrite an existing draft")
+    imp.add_argument("--config", default="solo-dm.toml")
     imp.set_defaults(func=_cmd_import)
 
     bake = sub.add_parser("bakeoff", help="compare local models on a scripted scene")

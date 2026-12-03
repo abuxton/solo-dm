@@ -58,3 +58,40 @@ def test_cli_play_missing_config_exit_2(tmp_path: Path, capsys: pytest.CaptureFi
     )
     assert code == 2
     assert "model.name" in capsys.readouterr().out
+
+
+def test_cli_import_needs_model(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = cli.main(
+        [
+            "import",
+            str(ROOT / "tests/fixtures/import/source.md"),
+            "--name",
+            "x",
+            "--config",
+            str(tmp_path / "none.toml"),
+        ]
+    )
+    assert code == 2
+    assert "model.name" in capsys.readouterr().out
+
+
+def test_cli_import_refuses_unignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = tmp_path / "solo-dm.toml"
+    cfg.write_text('[model]\nname = "m"\n')
+    monkeypatch.setattr(OllamaClient, "preflight", lambda self: None)
+    code = cli.main(
+        [
+            "import",
+            str(ROOT / "tests/fixtures/import/source.md"),
+            "--name",
+            "x",
+            "--config",
+            str(cfg),
+            "--out",
+            str(ROOT / "docs"),
+        ]
+    )
+    assert code == 2
+    assert "gitignore" in capsys.readouterr().out
