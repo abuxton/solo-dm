@@ -106,8 +106,32 @@ def _cmd_import(args: argparse.Namespace) -> int:
 
 
 def _cmd_bakeoff(args: argparse.Namespace) -> int:
-    print("solo-dm bakeoff is not implemented yet")
-    return 2
+    from solo_dm.bakeoff import run_bakeoff
+    from solo_dm.config import ConfigError, load_settings
+    from solo_dm.model_client import ModelUnavailable, OllamaClient
+
+    try:
+        settings = load_settings(Path(args.config))
+    except ConfigError as exc:
+        print(f"solo-dm: {exc}")
+        return 2
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    m = settings.model
+    try:
+        for name in models:
+            OllamaClient(m.host, name, m.temperature, m.num_ctx).preflight()
+    except ModelUnavailable as exc:
+        print(f"solo-dm: {exc}")
+        return 2
+    results = run_bakeoff(models, Path(args.scene), settings)
+    for r in results:
+        print(
+            f"{r.model}: {r.replies} replies, {r.invalid_first_try} invalid first try, "
+            f"{r.fallbacks} fallbacks, {r.mean_seconds:.1f}s per call"
+        )
+    if results:
+        print(f"Transcripts and summary: {results[0].transcript_path.parent}")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -138,6 +162,11 @@ def build_parser() -> argparse.ArgumentParser:
     imp.set_defaults(func=_cmd_import)
 
     bake = sub.add_parser("bakeoff", help="compare local models on a scripted scene")
+    bake.add_argument("--models", required=True, help="comma-separated Ollama model names")
+    bake.add_argument(
+        "--scene", default=str(PROJECT_ROOT / "scenarios" / "example" / "bakeoff.yaml")
+    )
+    bake.add_argument("--config", default="solo-dm.toml")
     bake.set_defaults(func=_cmd_bakeoff)
     return parser
 
