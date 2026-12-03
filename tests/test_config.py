@@ -27,3 +27,19 @@ def test_missing_model_name_raises(tmp_path: Path) -> None:
 def test_missing_file_raises_naming_model_name(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="model.name"):
         load_settings(tmp_path / "absent.toml")
+
+
+def test_example_bakeoff_config_is_complete_and_committable() -> None:
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    path = root / "scenarios" / "example" / "solo-dm.toml"
+    s = load_settings(path)
+    assert s.model.name and s.model.name != "CHANGE-ME"
+    assert s.model.host == "http://localhost:11434"
+    raw = path.read_text()
+    keys = ("temperature", "num_ctx", "max_exchanges", "view_window", "combat_chatter", "local_dir")
+    for key in keys:
+        assert key in raw, f"{key} missing from the example config"
+    ignored = subprocess.run(["git", "check-ignore", "-q", str(path)], cwd=root).returncode == 0
+    assert not ignored, "the example config must not be gitignored"

@@ -13,8 +13,9 @@ dist/
 scenarios/local/*
 !scenarios/local/README.md
 
-# Personal settings
+# Personal settings (the example config is committed on purpose)
 solo-dm.toml
+!scenarios/example/solo-dm.toml
 
 # Plan execution workspace
 .superpowers/

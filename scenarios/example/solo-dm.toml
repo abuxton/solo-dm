@@ -1,0 +1,41 @@
+# Example solo-dm settings for the Granary Watch example and the model bake-off.
+#
+# Use it as-is from the repository root:
+#   uv run solo-dm bakeoff --config scenarios/example/solo-dm.toml --models qwen3:30b-a3b,gemma3:27b
+#   uv run solo-dm play    --config scenarios/example/solo-dm.toml --scenario scenarios/example --variant heist-watch
+#
+# Or copy it to ./solo-dm.toml (gitignored) to make it your default and edit freely.
+# Every key is shown with the value this example uses; see solo-dm.toml.example for the defaults.
+
+[model]
+# Where Ollama is listening. `ollama serve` (or the Ollama app) uses this address by default.
+host = "http://localhost:11434"
+
+# The model that plays every AI player in `play`, and drafts scenarios in `import`.
+# `bakeoff` ignores this and uses its --models list instead.
+# Pull it first: ollama pull qwen3:30b-a3b
+name = "qwen3:30b-a3b"
+
+# 0.0 is predictable, 1.0+ is lively. 0.8 keeps players in character but still varied.
+# (`import` always drafts at 0.2 regardless of this.)
+temperature = 0.8
+
+# Context window in tokens. 16384 fits a four-player prompt plus 40 recent events comfortably.
+# Raise it if your model and memory allow; lower it (e.g. 8192) on a 16 GB machine.
+num_ctx = 16384
+
+[table]
+# After you narrate, how many passes over the party before control returns to you.
+# 1 = everyone answers once; 3 = room for back-and-forth. Each pass is one model call per player.
+max_exchanges = 3
+
+# How many recent events each player sees word for word. Older ones become a private recap.
+view_window = 40
+
+# In combat, let each player say one line at the end of every round.
+combat_chatter = true
+
+[paths]
+# Session logs, campaign status and bake-off transcripts go here (relative to where you run
+# solo-dm, normally the repository root). The default `local` folder is gitignored.
+local_dir = "local"

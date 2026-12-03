@@ -66,7 +66,7 @@ Every player shares one model, so it only needs to fit in memory once. Compare c
 uv run solo-dm bakeoff --models qwen3:30b-a3b,gemma3:27b
 ```
 
-Transcripts and a summary table land in `local/bakeoff/<timestamp>/`. Read them and fill in the verdict column.
+Transcripts and a summary table land in `local/bakeoff/<timestamp>/`. Read them and fill in the verdict column. [`scenarios/example/README.md`](scenarios/example/README.md) walks through the whole bake-off from a fresh machine, with a complete example config in [`scenarios/example/solo-dm.toml`](scenarios/example/solo-dm.toml).
 
 ## Your own modules
 
