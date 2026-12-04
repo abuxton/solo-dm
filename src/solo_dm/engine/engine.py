@@ -96,7 +96,7 @@ class Engine:
     def handle(self, text: str) -> None:
         if not text.strip() or self.ended:
             return
-        entry_ids = list(self.scenario.player.entries)
+        entry_ids = list(self.scenario.dm.entries)
         try:
             cmd = parse_dm_input(text, self.names, entry_ids)
             self._dispatch(cmd)
@@ -381,11 +381,11 @@ class Engine:
         self._system(f"Segment {seg.segment} — {seg.title}: {seg.dm}", segment=seg.segment)
 
     def _cmd_show(self, a: dict) -> None:
-        entry = self.scenario.player.entries[a["id"]]
-        if entry.public:
+        entry = self.scenario.player.entries.get(a["id"])
+        if entry and entry.public:
             self.log.append(Channel.TABLE, "dm", entry.public, data={"show": entry.id})
         else:
-            self._system(f"nothing read-aloud for {entry.id} — narrate it yourself")
+            self._system(f"nothing read-aloud for {a['id']} — narrate it yourself")
 
     def _cmd_scene(self, a: dict) -> None:
         dm = self.scenario.dm

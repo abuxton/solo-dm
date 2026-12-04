@@ -285,3 +285,11 @@ def test_correct_rejects_non_player_or_unknown_events() -> None:
     eng.handle("/accept 999")
     assert eng.log.all()[-1].channel == Channel.SYSTEM
     assert "999" in eng.log.all()[-1].text
+
+
+def test_show_and_npc_work_for_hidden_entries() -> None:
+    eng, _, _ = make()
+    eng.handle("/show mouse")
+    assert "nothing read-aloud" in eng.log.all()[-1].text
+    eng.handle("/npc mouse")
+    assert "Wren" in eng.log.all()[-1].text

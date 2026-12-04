@@ -16,7 +16,7 @@ def test_load_example() -> None:
     assert sc.player.system == "dnd5e-2024"
     assert "Reeve Hollis" in sc.player.primer
     assert sc.player.entries["yard"].public.startswith("A muddy")
-    assert sc.player.entries["mouse"].public is None
+    assert "mouse" not in sc.player.entries
     assert sc.player.entries["reeve"].kind == "npc"
     assert sc.dm.entries["miller"].dm.startswith("Has been selling")
     assert [s.segment for s in sc.dm.timeline] == [1, 2, 3]
@@ -74,3 +74,11 @@ def test_check_example_ok() -> None:
 def test_unknown_variant_lists_variants() -> None:
     with pytest.raises(ScenarioError, match="heist-watch"):
         load_scenario(EXAMPLE, "patrons")
+
+
+def test_hidden_entries_not_on_player_side() -> None:
+    sc = load_scenario(EXAMPLE, "heist-watch")
+    assert "mouse" not in sc.player.entries  # Wren has no public text
+    assert "Wren" not in sc.player.model_dump_json()
+    assert "mouse" in sc.dm.entries
+    assert all(e.public for e in sc.player.entries.values())

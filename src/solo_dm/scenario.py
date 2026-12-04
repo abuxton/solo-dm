@@ -202,7 +202,13 @@ def _collect(directory: Path, variant: str, problems: list[str]) -> LoadedScenar
         default_action=var.default_action or sc.default_action,
         primer=primer_path.read_text().strip(),
         character_primers=character_primers,
-        entries={e.id: Entry(id=e.id, kind=k, name=e.name, public=e.public) for k, e in entries},
+        # Only entries with read-aloud text exist on the player side: a hidden entry's name
+        # (e.g. "Mimic") is itself a secret.
+        entries={
+            e.id: Entry(id=e.id, kind=k, name=e.name, public=e.public)
+            for k, e in entries
+            if e.public
+        },
     )
     dm = DMScenario(
         start=var.start,
