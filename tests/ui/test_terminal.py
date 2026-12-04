@@ -77,37 +77,90 @@ def test_display_commands_not_sent_to_engine() -> None:
     assert ui.handle_display_command("Night falls.") is False
 
 
-def test_ctrl_c_during_engine_handle_offers_end() -> None:
-    calls: list[str] = []
-
-    class Eng:
-        log = _log()
-        ended = False
-
-        def handle(self, text: str) -> None:
-            calls.append(text)
-            if text != "/end":
-                raise KeyboardInterrupt
-
-    console = Console(record=True, width=120, color_system=None)
-    ui = TerminalUI(Eng(), console, ask=lambda prompt: "y")
-    ui.handle_line("Night falls.")
-    assert calls == ["Night falls.", "/end"]
+from solo_dm.engine.engine import EngineStatus  # noqa: E402
+from solo_dm.ui.terminal import footer_text  # noqa: E402
 
 
-def test_ctrl_c_answer_no_keeps_playing() -> None:
-    class Eng:
-        log = _log()
-        ended = False
+def st(mode: str, current: str | None = None, players=None, combat: bool = False) -> EngineStatus:  # noqa: ANN001
+    return EngineStatus(mode, current, players or [], combat)
 
-        def handle(self, text: str) -> None:
-            raise KeyboardInterrupt
 
-    def ask(prompt: str) -> str:
-        raise KeyboardInterrupt  # second Ctrl-C at the confirm prompt
+def test_footer_texts_per_mode() -> None:
+    assert footer_text(st("idle")).startswith("narrate")
+    assert "/combat start" in footer_text(st("idle"))
+    think = footer_text(
+        st("thinking", "Pip", [("Vex", "done"), ("Pip", "thinking"), ("Seren", "next")])
+    )
+    assert "Vex ✓" in think and "Pip …" in think and "Seren" in think
+    assert "/stop" in think and "/reject" in think
+    wait = footer_text(st("awaiting", "Vex"))
+    assert wait.startswith("Vex ▸ Enter accepts") and "/correct" in wait and "/reject" in wait
+    assert "/more" in footer_text(st("round_complete"))
+    assert "/next" in footer_text(st("combat_npc", "gnome", combat=True))
+    assert "/next" in footer_text(st("idle", combat=True))
 
-    ui = TerminalUI(Eng(), Console(record=True, color_system=None), ask=ask)
-    ui.handle_line("Night falls.")  # must not raise
+
+class FakeEngine:
+    def __init__(self, mode: str = "idle", busy: bool = False) -> None:
+        self.log = _log()
+        self.ended = False
+        self.busy = busy
+        self.mode = mode
+        self.interrupts: list[str] = []
+
+    def status(self) -> EngineStatus:
+        return st(self.mode)
+
+    def interrupt(self, kind: str) -> None:
+        self.interrupts.append(kind)
+
+
+def _ui_for(engine: FakeEngine, ask=None) -> TerminalUI:  # noqa: ANN001
+    return TerminalUI(engine, Console(record=True, color_system=None), ask=ask)
+
+
+def test_route_input_interrupts_while_busy() -> None:
+    eng = FakeEngine("thinking", busy=True)
+    ui = _ui_for(eng)
+    assert ui.route_input("/stop") == "interrupt"
+    assert ui.route_input("/reject not now") == "interrupt"
+    assert eng.interrupts == ["stop", "skip"]
+    assert ui.inbox.empty()
+
+
+def test_route_input_queues_text_and_commands() -> None:
+    eng = FakeEngine("thinking", busy=True)
+    ui = _ui_for(eng)
+    assert ui.route_input("Nice try, Vex.") == "queued"
+    assert ui.route_input("/check perception vex") == "queued"
+    assert [ui.inbox.get(), ui.inbox.get()] == ["Nice try, Vex.", "/check perception vex"]
+
+
+def test_empty_line_queued_only_when_awaiting() -> None:
+    assert _ui_for(FakeEngine("idle")).route_input("") == "ignored"
+    assert _ui_for(FakeEngine("thinking", busy=True)).route_input("") == "ignored"
+    ui = _ui_for(FakeEngine("awaiting"))
+    assert ui.route_input("") == "queued" and ui.inbox.get() == ""
+
+
+def test_display_commands_not_queued() -> None:
+    ui = _ui_for(FakeEngine("awaiting"))
+    assert ui.route_input("/secrets visible") == "display"
+    assert ui.route_input("/reveal all") == "display"
+    assert ui.inbox.empty()
+
+
+def test_ctrl_c_confirm_saves_and_quits() -> None:
+    ui = _ui_for(FakeEngine("idle"), ask=lambda prompt: "y")
+    assert ui.confirm_quit() is True
+    assert ui.inbox.get() == "/end"
+    no = _ui_for(FakeEngine("idle"), ask=lambda prompt: "n")
+    assert no.confirm_quit() is False and no.inbox.empty()
+
+    def boom(prompt: str) -> str:
+        raise KeyboardInterrupt
+
+    assert _ui_for(FakeEngine("idle"), ask=boom).confirm_quit() is False
 
 
 def test_render_correction_and_confirmation() -> None:

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import queue
+import re
+import threading
 import zlib
 from typing import Any
 
@@ -91,6 +94,27 @@ def render_for_dm(event: Event, secrets_hidden: bool, revealed: set[int]) -> Tex
     return line
 
 
+def footer_text(status: Any) -> str:
+    """The command hints for the DM's current situation (shown under the input line)."""
+    mark = {"done": "✓", "waiting": "✓", "thinking": "…", "next": ""}
+    if status.mode == "thinking":
+        names = " · ".join(f"{n} {mark[s]}".strip() for n, s in status.players)
+        who = f"Round: {names}" if names else f"{status.current} is thinking…"
+        return f"{who} │ /stop · /reject · type to reply when they finish"
+    if status.mode == "awaiting":
+        return (
+            f"{status.current} ▸ Enter accepts · reply · /accept · /correct <text> · "
+            "/reject [why] · /check … req N · /stop"
+        )
+    if status.mode == "round_complete":
+        return "Round complete ▸ narrate · /more · /stop · /status · /help"
+    if status.mode == "combat_npc":
+        return f"{status.current}'s turn ▸ narrate it · /damage · /condition · /next"
+    if status.in_combat:
+        return "Combat ▸ /next · /damage · /heal · /deathsave · /combat end · /status"
+    return "narrate · /to <pc> · /check · /combat start · /status · /secrets · /help"
+
+
 class TerminalUI:
     def __init__(
         self,
@@ -104,22 +128,14 @@ class TerminalUI:
         self.console = console or Console()
         self.secrets_hidden = secrets_hidden
         self.revealed: set[int] = set()
-        self._status = None
+        self.inbox: queue.Queue[str | None] = queue.Queue()
 
     # -- callbacks the engine calls ----------------------------------------------
     def on_event(self, event: Event) -> None:
-        self._stop_status()
         self.console.print(render_for_dm(event, self.secrets_hidden, self.revealed))
 
     def on_thinking(self, name: str) -> None:
-        self._stop_status()
-        self._status = self.console.status(f"{name} is thinking…", spinner="dots")
-        self._status.start()
-
-    def _stop_status(self) -> None:
-        if self._status is not None:
-            self._status.stop()
-            self._status = None
+        """Who is thinking is shown in the footer, which refreshes on its own."""
 
     # -- display commands ---------------------------------------------------------
     def handle_display_command(self, text: str) -> bool:
@@ -156,42 +172,79 @@ class TerminalUI:
         self.console.print(render_for_dm(event, False, self.revealed))
         return True
 
-    # -- loop -----------------------------------------------------------------------
-    def _confirm_end(self) -> None:
-        self._stop_status()
+    # -- input routing -------------------------------------------------------------
+    def route_input(self, text: str) -> str:
+        """Decide what a line typed by the DM does: display, interrupt, queue or nothing."""
+        if self.handle_display_command(text):
+            return "display"
+        stripped = text.strip()
+        low = stripped.lower()
+        if self.engine.busy:
+            if low == "/stop" or low.startswith("/stop "):
+                self.engine.interrupt("stop")
+                return "interrupt"
+            if (low == "/reject" or low.startswith("/reject ")) and not re.match(
+                r"/reject #\d", low
+            ):
+                self.engine.interrupt("skip")
+                return "interrupt"
+            if not stripped:
+                return "ignored"  # an idle Enter must not accept a turn not yet seen
+        if not stripped and self.engine.status().mode != "awaiting":
+            return "ignored"
+        self.inbox.put(text)
+        return "queued"
+
+    def confirm_quit(self) -> bool:
         try:
-            answer = self.ask("End session? (y/n) ")
+            answer = self.ask("Save and quit? (y/n) ")
         except (KeyboardInterrupt, EOFError):
             answer = "n"
         if answer.strip().lower().startswith("y"):
-            self.engine.handle("/end")
-        else:
-            self.console.print("· Carrying on. Back to you, DM.", style="dim")
+            self.inbox.put("/end")
+            return True
+        self.console.print("· Carrying on.", style="dim")
+        return False
 
-    def handle_line(self, text: str) -> None:
-        if self.handle_display_command(text):
-            return
-        try:
-            self.engine.handle(text)
-        except KeyboardInterrupt:
-            self._stop_status()
-            self.console.print("· Interrupted.", style="dim")
-            self._confirm_end()
+    # -- loop -----------------------------------------------------------------------
+    def _worker(self) -> None:
+        while True:
+            item = self.inbox.get()
+            if item is None:
+                return
+            try:
+                self.engine.handle(item)
+            except Exception as exc:  # never let the worker die silently
+                self.console.print(f"· Engine error: {exc}", style="bold red")
+            if self.engine.ended:
+                return
 
     def run(self) -> None:
         from prompt_toolkit import PromptSession
         from prompt_toolkit.history import InMemoryHistory
+        from prompt_toolkit.patch_stdout import patch_stdout
 
         session: PromptSession = PromptSession(history=InMemoryHistory())
         self.ask = lambda prompt: session.prompt(prompt)
-        while not self.engine.ended:
-            try:
-                text = session.prompt("DM ▸ ")
-            except KeyboardInterrupt:
-                self._confirm_end()
-                continue
-            except EOFError:
-                self.engine.handle("/end")
-                break
-            self.handle_line(text)
-        self._stop_status()
+        worker = threading.Thread(target=self._worker, name="solo-dm-engine", daemon=True)
+        worker.start()
+        with patch_stdout(raw=True):
+            while worker.is_alive() and not self.engine.ended:
+                try:
+                    text = session.prompt(
+                        "DM ▸ ",
+                        bottom_toolbar=lambda: footer_text(self.engine.status()),
+                        refresh_interval=0.5,
+                    )
+                except KeyboardInterrupt:
+                    if self.confirm_quit():
+                        break
+                    continue
+                except EOFError:
+                    self.inbox.put("/end")
+                    break
+                self.route_input(text)
+                if text.strip().lower() == "/end":
+                    break
+            worker.join(timeout=600)
+        self.inbox.put(None)

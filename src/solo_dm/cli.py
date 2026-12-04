@@ -52,7 +52,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     local = settings.paths.local_dir
     session_dir = new_session_dir(local, scenario.player.title)
-    console = Console()
+    console = Console(force_terminal=True)
     ui = TerminalUI(None, console, secrets_hidden=args.secrets == "hidden")
     engine = Engine(
         settings,
