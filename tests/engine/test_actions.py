@@ -3,7 +3,7 @@ from conftest import reply_json
 
 from solo_dm.dice import RollResult
 from solo_dm.engine import actions
-from solo_dm.engine.actions import reply_to_events
+from solo_dm.engine.actions import reply_to_events, reverse_turn
 from solo_dm.events import Channel, EventLog
 from solo_dm.player.schema import parse_reply
 from solo_dm.state import GameState
@@ -11,8 +11,8 @@ from solo_dm.state import GameState
 
 def _run(state: GameState, author: str, **kw):  # noqa: ANN202
     log = EventLog()
-    pending = reply_to_events(parse_reply(reply_json(**kw)), author, log, state)
-    return log.all(), pending
+    turn = reply_to_events(parse_reply(reply_json(**kw)), author, log, state)
+    return log.all(), turn.requests
 
 
 def test_say_whisper_thought_channels(state: GameState) -> None:
@@ -156,3 +156,59 @@ def test_pass_emits_nothing(state: GameState) -> None:
     events, pending = _run(state, "tess", **{"pass": True, "say": "ignored"})
     assert [e.channel for e in events] == [Channel.THOUGHT]
     assert pending == []
+
+
+def _turn(state: GameState, author: str, **kw):  # noqa: ANN202
+    log = EventLog()
+    return log, reply_to_events(parse_reply(reply_json(**kw)), author, log, state)
+
+
+def test_turn_result_records_events_and_main_event(state: GameState) -> None:
+    log, turn = _turn(state, "tess", say="Hold!", action={"kind": "move", "detail": "to the gate"})
+    assert turn.author == "tess"
+    assert turn.event_ids == [e.id for e in log.all()]
+    main = log.get(turn.main_event_id)
+    assert main.channel == Channel.TABLE and main.text == "Hold!"
+    assert turn.has_content is True
+
+
+def test_turn_result_main_event_falls_back_to_action(state: GameState) -> None:
+    log, turn = _turn(state, "tess", action={"kind": "check", "name": "Perception"})
+    assert log.get(turn.main_event_id).channel == Channel.ACTION
+    assert len(turn.requests) == 1
+
+
+def test_pass_turn_has_no_content(state: GameState) -> None:
+    _, turn = _turn(state, "tess", **{"pass": True})
+    assert turn.has_content is False and turn.main_event_id is None
+    _, thought_only = _turn(state, "tess")
+    assert thought_only.has_content is False
+
+
+def test_cast_records_slot_and_concentration(wizard_sheet, fighter_sheet) -> None:  # noqa: ANN001
+    from solo_dm.characters import Spell
+
+    sheet = wizard_sheet.model_copy(deep=True)
+    sheet.spellcasting.prepared.append(
+        Spell(name="Hold Person", level=2, save="wis", concentration=True)
+    )
+    st = GameState.from_sheets([sheet, fighter_sheet])
+    st.pc("odo").concentration = "Shield of Faith"
+    _, turn = _turn(st, "odo", action={"kind": "cast", "name": "Hold Person", "slot_level": 2})
+    assert turn.slots_spent == [2]
+    assert turn.concentration_changed is True and turn.concentration_before == "Shield of Faith"
+
+
+def test_reverse_turn_refunds_only_that_turn(state: GameState) -> None:
+    _, turn = _turn(state, "odo", action={"kind": "cast", "name": "Burning Hands", "slot_level": 1})
+    assert state.pc("odo").slots[1] == 3
+    state.damage("tess", 5)
+    notes = reverse_turn(turn, state)
+    assert state.pc("odo").slots[1] == 4
+    assert state.pc("tess").hp == 23
+    assert notes
+
+
+def test_refund_slot_capped_at_max(state: GameState) -> None:
+    state.refund_slot("odo", 1)
+    assert state.pc("odo").slots[1] == 4

@@ -117,7 +117,7 @@ class Engine:
 
     def _apply(self, name: str, reply: PlayerReply) -> None:
         try:
-            for req in reply_to_events(reply, name, self.log, self.state):
+            for req in reply_to_events(reply, name, self.log, self.state).requests:
                 self.pending[req.id] = req
         except (ValueError, KeyError, DiceError) as exc:
             self._system(f"{self._display(name)}'s action could not be resolved: {exc}")

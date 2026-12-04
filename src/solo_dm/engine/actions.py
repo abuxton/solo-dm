@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from solo_dm.dice import RollResult, roll
 from solo_dm.events import Channel, EventLog
@@ -44,7 +44,58 @@ def _attack_roll(to_hit_expr: str, dmg_expr: str) -> tuple[RollResult, RollResul
     return to_hit, damage
 
 
-def reply_to_events(
+@dataclass
+class TurnResult:
+    """Everything one player turn produced and changed, so the DM can answer or reverse it."""
+
+    author: str
+    event_ids: list[int] = field(default_factory=list)
+    main_event_id: int | None = None
+    requests: list[PendingRequest] = field(default_factory=list)
+    slots_spent: list[int] = field(default_factory=list)
+    concentration_before: str | None = None
+    concentration_changed: bool = False
+    has_content: bool = False
+
+
+MAIN_PRIORITY = (Channel.TABLE, Channel.ACTION, Channel.TO_DM, Channel.WHISPER)
+
+
+def reply_to_events(reply: PlayerReply, author: str, log: EventLog, state: GameState) -> TurnResult:
+    author = author.lower()
+    me = state.pc(author)
+    start = len(log.all())
+    slots_before = dict(me.slots)
+    conc_before = me.concentration
+    requests = _resolve(reply, author, log, state)
+    me = state.pc(author)
+    events = [e for e in log.all()[start:] if e.author == author]
+    main = next((e.id for ch in MAIN_PRIORITY for e in events if e.channel == ch), None)
+    spent: list[int] = []
+    for level, before in slots_before.items():
+        spent += [level] * max(0, before - me.slots.get(level, 0))
+    return TurnResult(
+        author=author,
+        event_ids=[e.id for e in log.all()[start:]],
+        main_event_id=main,
+        requests=requests,
+        slots_spent=spent,
+        concentration_before=conc_before,
+        concentration_changed=me.concentration != conc_before,
+        has_content=main is not None,
+    )
+
+
+def reverse_turn(turn: TurnResult, state: GameState) -> list[str]:
+    """Undo exactly what this turn changed (slots, concentration); leave everything else."""
+    notes = [state.refund_slot(turn.author, level) for level in turn.slots_spent]
+    if turn.concentration_changed:
+        state.set_concentration(turn.author, turn.concentration_before)
+        notes.append(f"{state.pc(turn.author).name}'s concentration restored")
+    return notes
+
+
+def _resolve(
     reply: PlayerReply, author: str, log: EventLog, state: GameState
 ) -> list[PendingRequest]:
     author = author.lower()

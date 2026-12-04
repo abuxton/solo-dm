@@ -134,6 +134,14 @@ class GameState:
             pc.slots[level] -= 1
         return f"{desc} ({pc.slots[level]} left)"
 
+    def refund_slot(self, name: str, level: int) -> str:
+        pc = self.pc(name)
+        maximum = pc.sheet.spellcasting.slots.get(level, 0) if pc.sheet.spellcasting else 0
+        desc = f"{pc.name} regains a level {level} spell slot"
+        with self._change(desc):
+            pc.slots[level] = min(maximum, pc.slots.get(level, 0) + 1)
+        return f"{desc} ({pc.slots[level]} left)"
+
     def _feature_key(self, pc: CharacterState, feature: str) -> str:
         key = next((k for k in pc.feature_uses if k.lower() == feature.strip().lower()), None)
         if key is None:
