@@ -111,8 +111,9 @@ class FakeEngine:
     def status(self) -> EngineStatus:
         return st(self.mode)
 
-    def interrupt(self, kind: str) -> None:
+    def interrupt(self, kind: str) -> bool:
         self.interrupts.append(kind)
+        return self.busy
 
 
 def _ui_for(engine: FakeEngine, ask=None) -> TerminalUI:  # noqa: ANN001
@@ -133,14 +134,14 @@ def test_route_input_queues_text_and_commands() -> None:
     ui = _ui_for(eng)
     assert ui.route_input("Nice try, Vex.") == "queued"
     assert ui.route_input("/check perception vex") == "queued"
-    assert [ui.inbox.get(), ui.inbox.get()] == ["Nice try, Vex.", "/check perception vex"]
+    assert [ui.inbox.get()[0], ui.inbox.get()[0]] == ["Nice try, Vex.", "/check perception vex"]
 
 
 def test_empty_line_queued_only_when_awaiting() -> None:
     assert _ui_for(FakeEngine("idle")).route_input("") == "ignored"
     assert _ui_for(FakeEngine("thinking", busy=True)).route_input("") == "ignored"
     ui = _ui_for(FakeEngine("awaiting"))
-    assert ui.route_input("") == "queued" and ui.inbox.get() == ""
+    assert ui.route_input("") == "queued" and ui.inbox.get() == ("", None)
 
 
 def test_display_commands_not_queued() -> None:
@@ -153,7 +154,7 @@ def test_display_commands_not_queued() -> None:
 def test_ctrl_c_confirm_saves_and_quits() -> None:
     ui = _ui_for(FakeEngine("idle"), ask=lambda prompt: "y")
     assert ui.confirm_quit() is True
-    assert ui.inbox.get() == "/end"
+    assert ui.inbox.get() == ("/end", None)
     no = _ui_for(FakeEngine("idle"), ask=lambda prompt: "n")
     assert no.confirm_quit() is False and no.inbox.empty()
 
@@ -169,3 +170,75 @@ def test_render_correction_and_confirmation() -> None:
     a = log.append(Channel.TABLE, "dm", "", data={"accepts": 4})
     assert "DM (correcting #4): The hinges are rusted." in render_for_dm(c, True, set()).plain
     assert "DM (confirms #4)" in render_for_dm(a, True, set()).plain
+
+
+class BusyEngine(FakeEngine):
+    def __init__(self, accept_interrupts: bool = True) -> None:
+        super().__init__("thinking", busy=True)
+        self.accept = accept_interrupts
+
+    def status(self) -> EngineStatus:
+        return st("thinking", "Pip")
+
+    def interrupt(self, kind: str) -> bool:
+        self.interrupts.append(kind)
+        return self.accept
+
+
+def test_reply_typed_while_busy_is_tagged_for_the_thinking_player() -> None:
+    ui = _ui_for(BusyEngine())
+    ui.route_input("Nice try.")
+    ui.route_input("/check perception vex")
+    assert ui.inbox.get() == ("Nice try.", "pip")
+    assert ui.inbox.get() == ("/check perception vex", None)
+
+
+def test_lost_interrupt_falls_back_to_queue() -> None:
+    eng = BusyEngine(accept_interrupts=False)
+    ui = _ui_for(eng)
+    assert ui.route_input("/reject") == "queued"
+    assert ui.inbox.get() == ("/reject", None)
+
+
+def test_quit_while_busy_stops_the_player_first() -> None:
+    eng = BusyEngine()
+    ui = _ui_for(eng, ask=lambda prompt: "y")
+    assert ui.confirm_quit() is True
+    assert eng.interrupts == ["stop"]
+    assert ui.inbox.get() == ("/end", None)
+    assert "Saving" in ui.console.export_text()
+
+
+def test_end_typed_while_busy_stops_the_player_first() -> None:
+    eng = BusyEngine()
+    ui = _ui_for(eng)
+    ui.route_input("/end")
+    assert eng.interrupts == ["stop"]
+    assert ui.inbox.get() == ("/end", None)
+
+
+def test_wait_for_worker_survives_ctrl_c() -> None:
+    import threading
+
+    ui = _ui_for(FakeEngine())
+    calls = {"n": 0}
+
+    class Stubborn(threading.Thread):
+        def is_alive(self) -> bool:
+            return calls["n"] < 3
+
+        def join(self, timeout=None) -> None:  # noqa: ANN001
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise KeyboardInterrupt
+
+    assert ui.wait_for_worker(Stubborn()) is True  # finished after a Ctrl-C, no traceback
+
+
+def test_footer_falls_back_if_status_raises() -> None:
+    class Broken(FakeEngine):
+        def status(self) -> EngineStatus:
+            raise AttributeError("raced")
+
+    ui = _ui_for(Broken())
+    assert ui.footer().startswith("narrate")

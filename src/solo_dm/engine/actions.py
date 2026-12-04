@@ -53,6 +53,7 @@ class TurnResult:
     main_event_id: int | None = None
     requests: list[PendingRequest] = field(default_factory=list)
     slots_spent: list[int] = field(default_factory=list)
+    slots_after: dict[int, int] = field(default_factory=dict)
     concentration_before: str | None = None
     concentration_changed: bool = False
     has_content: bool = False
@@ -80,6 +81,7 @@ def reply_to_events(reply: PlayerReply, author: str, log: EventLog, state: GameS
         main_event_id=main,
         requests=requests,
         slots_spent=spent,
+        slots_after=dict(me.slots),
         concentration_before=conc_before,
         concentration_changed=me.concentration != conc_before,
         has_content=main is not None,
@@ -88,7 +90,14 @@ def reply_to_events(reply: PlayerReply, author: str, log: EventLog, state: GameS
 
 def reverse_turn(turn: TurnResult, state: GameState) -> list[str]:
     """Undo exactly what this turn changed (slots, concentration); leave everything else."""
-    notes = [state.refund_slot(turn.author, level) for level in turn.slots_spent]
+    notes = []
+    pc = state.pc(turn.author)
+    for level in sorted(set(turn.slots_spent)):
+        spent = turn.slots_spent.count(level)
+        # Refund only what is still spent: an /undo in between may already have refunded it.
+        still_spent = turn.slots_after.get(level, 0) + spent - pc.slots.get(level, 0)
+        for _ in range(max(0, min(spent, still_spent))):
+            notes.append(state.refund_slot(turn.author, level))
     if turn.concentration_changed:
         state.set_concentration(turn.author, turn.concentration_before)
         notes.append(f"{state.pc(turn.author).name}'s concentration restored")

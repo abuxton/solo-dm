@@ -262,3 +262,66 @@ def test_interrupt_in_flow_mode_does_not_crash() -> None:
     eng.handle("Night falls.")
     eng.handle("/react pip a rat")
     assert eng.log.all()[-1].channel == Channel.SYSTEM
+
+
+def test_reply_meant_for_a_player_who_passed_is_not_sent_to_another() -> None:
+    eng, _ = make([PASS, say("Seren here."), PASS, PASS])
+    eng.handle("Night falls.")  # first player passes, the second speaks and waits
+    awaiting = eng.round.awaiting.author
+    passer = next(n for n in eng.round.done if n != awaiting)
+    eng.handle("Hold that thought.", for_player=passer)
+    assert not any(e.data.get("responds_to") for e in eng.log.all())
+    assert eng.round.awaiting is not None and eng.round.awaiting.author == awaiting
+    assert "not sent" in last(eng).text
+
+
+def test_reply_for_the_waiting_player_is_sent() -> None:
+    eng, _ = make([say("Vex here."), PASS, PASS, PASS])
+    eng.handle("Night falls.")
+    who = eng.round.awaiting.author
+    eng.handle("Good.", for_player=who)
+    assert any(e.data.get("responds_to") for e in eng.log.all())
+
+
+def test_status_survives_fields_cleared_mid_read() -> None:
+    eng, _ = make([say("Hm."), PASS, PASS, PASS])
+    eng.handle("Night falls.")
+    real = eng._display
+
+    def clearing(name):  # noqa: ANN001, ANN202
+        eng.round.awaiting = None  # the worker finishes the turn mid-read
+        return real(name)
+
+    eng._display = clearing
+    eng.status()  # must not raise
+
+
+def test_undo_then_reject_does_not_refund_twice() -> None:
+    cast = reply_json(
+        action={"kind": "cast", "name": "Magic Missile", "target": "rat", "slot_level": 1}
+    )
+    eng, _ = make([cast, PASS, PASS, PASS])
+    eng.state.pc("pip").slots[1] = 2
+    eng.handle("Pip, a rat!")
+    assert eng.state.pc("pip").slots[1] == 1
+    eng.handle("/undo")
+    assert eng.state.pc("pip").slots[1] == 2
+    eng.handle("/reject")
+    assert eng.state.pc("pip").slots[1] == 2
+
+
+def test_reject_with_id_of_waiting_turn_rejects_the_turn() -> None:
+    cast = reply_json(
+        say="Missiles!", action={"kind": "cast", "name": "Magic Missile", "slot_level": 1}
+    )
+    eng, client = make([cast, PASS, PASS, PASS])
+    eng.handle("Pip, a rat!")
+    main = eng.round.awaiting.main_event_id
+    eng.handle(f"/reject #{main}")
+    assert eng.state.pc("pip").slots[1] == 4
+    assert eng.status().mode == "round_complete"
+
+
+def test_interrupt_returns_whether_it_was_taken() -> None:
+    eng, _ = make()
+    assert eng.interrupt("stop") is False

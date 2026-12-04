@@ -128,7 +128,7 @@ class TerminalUI:
         self.console = console or Console()
         self.secrets_hidden = secrets_hidden
         self.revealed: set[int] = set()
-        self.inbox: queue.Queue[str | None] = queue.Queue()
+        self.inbox: queue.Queue[tuple[str, str | None] | None] = queue.Queue()
 
     # -- callbacks the engine calls ----------------------------------------------
     def on_event(self, event: Event) -> None:
@@ -179,21 +179,40 @@ class TerminalUI:
             return "display"
         stripped = text.strip()
         low = stripped.lower()
+        target = None
         if self.engine.busy:
-            if low == "/stop" or low.startswith("/stop "):
+            if low == "/end":
                 self.engine.interrupt("stop")
-                return "interrupt"
-            if (low == "/reject" or low.startswith("/reject ")) and not re.match(
+                self.console.print(
+                    "· Saving once the current player finishes thinking…", style="dim"
+                )
+                self.inbox.put((text, None))
+                return "queued"
+            if low == "/stop" or low.startswith("/stop "):
+                if self.engine.interrupt("stop"):
+                    return "interrupt"
+            elif (low == "/reject" or low.startswith("/reject ")) and not re.match(
                 r"/reject #\d", low
             ):
-                self.engine.interrupt("skip")
-                return "interrupt"
-            if not stripped:
+                if self.engine.interrupt("skip"):
+                    return "interrupt"
+            elif not stripped:
                 return "ignored"  # an idle Enter must not accept a turn not yet seen
+            elif not low.startswith("/") or re.match(r"/(accept|correct)( |$)(?!#)", low):
+                # A reply typed while a player thinks is meant for that player's turn.
+                status = self.engine.status()
+                if status.mode == "thinking" and status.current:
+                    target = status.current.lower()
         if not stripped and self.engine.status().mode != "awaiting":
             return "ignored"
-        self.inbox.put(text)
+        self.inbox.put((text, target))
         return "queued"
+
+    def footer(self) -> str:
+        try:
+            return footer_text(self.engine.status())
+        except Exception:  # the worker changed state mid-read; the next refresh will be right
+            return "narrate · /help"
 
     def confirm_quit(self) -> bool:
         try:
@@ -201,19 +220,40 @@ class TerminalUI:
         except (KeyboardInterrupt, EOFError):
             answer = "n"
         if answer.strip().lower().startswith("y"):
-            self.inbox.put("/end")
+            if self.engine.busy and self.engine.interrupt("stop"):
+                self.console.print(
+                    "· Saving once the current player finishes thinking…", style="dim"
+                )
+            self.inbox.put(("/end", None))
             return True
         self.console.print("· Carrying on.", style="dim")
         return False
 
     # -- loop -----------------------------------------------------------------------
+    def wait_for_worker(self, worker: threading.Thread) -> bool:
+        """Wait for the engine to finish (and save). A second Ctrl-C quits without waiting."""
+        interrupted = False
+        while worker.is_alive():
+            try:
+                worker.join(timeout=1)
+            except KeyboardInterrupt:
+                if interrupted:
+                    self.console.print("· Quitting without waiting for the save.", style="bold red")
+                    return False
+                interrupted = True
+                self.console.print(
+                    "· Still saving — press Ctrl-C again to quit without saving.", style="dim"
+                )
+        return True
+
     def _worker(self) -> None:
         while True:
             item = self.inbox.get()
             if item is None:
                 return
+            text, target = item
             try:
-                self.engine.handle(item)
+                self.engine.handle(text, for_player=target) if target else self.engine.handle(text)
             except Exception as exc:  # never let the worker die silently
                 self.console.print(f"· Engine error: {exc}", style="bold red")
             if self.engine.ended:
@@ -233,7 +273,7 @@ class TerminalUI:
                 try:
                     text = session.prompt(
                         "DM ▸ ",
-                        bottom_toolbar=lambda: footer_text(self.engine.status()),
+                        bottom_toolbar=self.footer,
                         refresh_interval=0.5,
                     )
                 except KeyboardInterrupt:
@@ -241,10 +281,10 @@ class TerminalUI:
                         break
                     continue
                 except EOFError:
-                    self.inbox.put("/end")
+                    self.inbox.put(("/end", None))
                     break
                 self.route_input(text)
                 if text.strip().lower() == "/end":
                     break
-            worker.join(timeout=600)
+            self.wait_for_worker(worker)
         self.inbox.put(None)

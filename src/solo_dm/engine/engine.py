@@ -129,10 +129,23 @@ class Engine:
         parts.append("Narrate to begin. Type /help for commands.")
         self._system("\n".join(parts))
 
-    def handle(self, text: str) -> None:
+    def handle(self, text: str, for_player: str | None = None) -> None:
+        """Handle one line from the DM.
+
+        for_player: set when the DM typed a reply while that player was still thinking; the
+        reply is only used if that player's turn is the one now waiting.
+        """
         if self.ended:
             return
         stripped = text.strip()
+        if for_player is not None:
+            aw = self._awaiting()
+            if aw is None or aw.author != for_player.lower():
+                self._system(
+                    f"{self._display(for_player.lower())}'s turn ended without waiting for you — "
+                    f'your reply was not sent: "{stripped}"'
+                )
+                return
         entry_ids = list(self.scenario.dm.entries)
         try:
             if self._awaiting() is not None and not stripped.startswith("/"):
@@ -176,14 +189,17 @@ class Engine:
             self._system(w)
         return reply
 
-    def interrupt(self, kind: Literal["stop", "skip"]) -> None:
+    def interrupt(self, kind: Literal["stop", "skip"]) -> bool:
         """Thread-safe: ask the engine to stop the round or skip the player now thinking.
 
-        Applied when the in-flight model call returns; ignored if nobody is thinking.
+        Applied when the in-flight model call returns. Returns False if nobody was thinking
+        (for example the reply landed a moment ago), so the caller can handle it normally.
         """
         with self._interrupt_lock:
             if self.busy:
                 self._interrupt = kind
+                return True
+            return False
 
     def _apply(self, name: str, reply: PlayerReply | None) -> TurnResult | None:
         if reply is None:
@@ -271,31 +287,32 @@ class Engine:
         self._finish_turn()
 
     def status(self) -> EngineStatus:
-        r = self.round
+        """Safe to call from another thread: every field is read once into a local."""
+        r, busy, thinking, combat = self.round, self.busy, self._thinking, self.state.combat
+        awaiting = r.awaiting if r is not None else None
         players: list[tuple[str, str]] = []
         if r is not None:
-            for n in r.done:
-                state = "waiting" if r.awaiting and r.awaiting.author == n else "done"
+            for n in list(r.done):
+                state = "waiting" if awaiting is not None and awaiting.author == n else "done"
                 players.append((self._display(n), state))
-            if self._thinking:
-                players.append((self._display(self._thinking), "thinking"))
-            players += [(self._display(n), "next") for n in r.queue if n != self._thinking]
-        if self.busy:
-            mode = "thinking"
-            current = self._display(self._thinking) if self._thinking else None
-        elif r is not None and r.awaiting is not None:
-            mode, current = "awaiting", self._display(r.awaiting.author)
+            if thinking:
+                players.append((self._display(thinking), "thinking"))
+            players += [(self._display(n), "next") for n in list(r.queue) if n != thinking]
+        npc = None
+        if combat is not None and 0 <= combat.index < len(combat.order):
+            entry = combat.order[combat.index]
+            npc = None if entry[2] else entry[0]
+        if busy:
+            mode, current = "thinking", self._display(thinking) if thinking else None
+        elif awaiting is not None:
+            mode, current = "awaiting", self._display(awaiting.author)
         elif r is not None and r.complete:
             mode, current = "round_complete", None
-        elif self._npc_turn():
-            mode, current = "combat_npc", self.state.combat.order[self.state.combat.index][0]
+        elif npc is not None:
+            mode, current = "combat_npc", npc
         else:
             mode, current = "idle", None
-        return EngineStatus(mode, current, players, self.state.combat is not None)
-
-    def _npc_turn(self) -> bool:
-        c = self.state.combat
-        return c is not None and 0 <= c.index < len(c.order) and not c.order[c.index][2]
+        return EngineStatus(mode, current, players, combat is not None)
 
     def _talk_round(self, responders: list[str], addressed: list[str], opening: str) -> None:
         if not responders:
@@ -644,6 +661,9 @@ class Engine:
 
     def _cmd_reject(self, a: dict) -> None:
         turn = None
+        waiting = self._awaiting()
+        if waiting is not None and a["id"] in waiting.event_ids:
+            a = {**a, "id": None}  # "#N" of the waiting turn means that turn
         if a["id"] is not None:
             target = self._ruling_target(a["id"])
             rejected = [target.id]
