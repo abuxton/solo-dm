@@ -61,3 +61,31 @@ def test_same_seed_same_dice(tmp_path: Path) -> None:
     )
     ra, rb = _rolls(a[0].transcript_path), _rolls(b[0].transcript_path)
     assert ra and ra == rb
+
+
+class CountingCycle(CycleClient):
+    def __init__(self) -> None:
+        super().__init__(False)
+        self.n = 0
+
+    def generate(self, messages: list[dict], schema: dict | None = None) -> str:
+        self.n += 1
+        return super().generate(messages, schema)
+
+
+def test_bakeoff_forces_flow_pacing(tmp_path: Path) -> None:
+    from solo_dm.config import TableSettings
+
+    flow, step = CountingCycle(), CountingCycle()
+    base = _settings(tmp_path / "flow")
+    run_bakeoff(
+        ["m"],
+        SCENE,
+        base.model_copy(update={"table": TableSettings(pacing="flow")}),
+        client_factory=lambda n: flow,
+    )
+    step_settings = _settings(tmp_path / "step").model_copy(
+        update={"table": TableSettings(pacing="step")}
+    )
+    run_bakeoff(["m"], SCENE, step_settings, client_factory=lambda n: step)
+    assert step.n == flow.n > 0

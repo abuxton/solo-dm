@@ -67,6 +67,10 @@ def run_bakeoff(
     scenario_dir: Path = PROJECT_ROOT / "scenarios" / "example",
     variant: str = "heist-watch",
 ) -> list[BakeoffResult]:
+    # Scripted scenes can't answer each player turn, so the bake-off always uses flow pacing.
+    settings = settings.model_copy(
+        update={"table": settings.table.model_copy(update={"pacing": "flow"})}
+    )
     m = settings.model
     factory = client_factory or (
         lambda name: OllamaClient(m.host, name, m.temperature, m.num_ctx, think=m.think)

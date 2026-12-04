@@ -4,11 +4,50 @@ You type; the party answers. Plain text is narration to the whole table. Lines s
 
 ## How a turn works
 
-1. **You narrate.** Every player gets a chance to respond. Anyone you name in your narration goes first, and the starting player rotates each round.
-2. **Players respond** with any mix of table talk, whispers, a private note to you, a private thought, and one action, or they pass.
-3. **Attacks and spells roll immediately** (to-hit and damage, or save DC and damage), spending slots automatically. You rule hit or miss and the effects. `/undo` reverses one you disallow.
-4. **Everything else is a request.** For example: `Request #12 from Vex: check stealth — follow the gnome. Answer with /check, narrate, or ignore.` Nothing is rolled until you say so.
-5. While anyone keeps talking or whispering, the party gets more passes to react to each other (up to `max_exchanges`, default 3). Then you see `Back to you, DM.`
+solo-dm uses **step pacing** by default: the players take turns one at a time, and you answer each turn before the next player goes.
+
+1. **You narrate.** The first player answers. Anyone you name in your narration goes first, and the starting player rotates each round.
+2. **The player's turn lands:** any mix of table talk, whispers, a private note to you, a private thought, and one action. Players who pass are shown as `Seren passes.` and skipped. Downed players are skipped too.
+3. **You respond** to that turn, then the next player goes:
+
+   | You type | What happens |
+   | -------- | ------------ |
+   | *Enter* | Accept silently |
+   | plain text | Accept, and post it as your reply to that player ("That's right, Vex — the corridor is empty.") |
+   | `/accept [reply]` | Accept out loud, with an optional reply |
+   | `/correct <text>` | Overrule the turn; your correction is the reply and always wins |
+   | `/reject [why]` | The turn doesn't happen: it's struck from every player's view, its requests are cancelled, any spell slot or concentration it used is refunded, and its rolls are void |
+   | any other command | Runs without moving play on, e.g. `/check stealth vex dc 14 req 12` to answer the player's request |
+
+4. **When everyone has had a turn** you see `Round complete — narrate, or /more for another pass.` `/more` lets the party react to each other once more. `/stop` ends a round at any time.
+5. **Attacks and spells roll immediately** when declared, and you rule hit or miss. **Everything else is a request** for you to answer with `/check`, narration, or nothing.
+
+In combat, `/next` gives each PC their turn, and their turn waits for your response the same way. `/next` won't move on until you've answered.
+
+### Typing while players think
+
+The input line stays live while a player is thinking:
+
+- **`/stop`** throws away what that player was about to say and ends the round.
+- **`/reject`** skips that player (their reply never appears) and moves on to the next.
+- **Anything else you type** waits and runs as soon as their turn lands. Plain text becomes your reply to that turn.
+
+An Enter on its own while a player is thinking does nothing, so you can't accept a turn you haven't seen.
+
+### The footer
+
+The bar under the input line always shows what you can do right now, for example:
+
+```text
+Round: Vex ✓ · Pip … · Seren · Brannoc │ /stop · /reject · type to reply when they finish
+Vex ▸ Enter accepts · reply · /accept · /correct <text> · /reject [why] · /check … req N · /stop
+```
+
+**Ctrl-C** asks whether to save and quit.
+
+### Flow pacing
+
+`pacing = "flow"` in `solo-dm.toml` brings back the old behaviour: after your narration every player answers in turn, with follow-up passes (up to `max_exchanges`), and nothing waits for you. The bake-off always uses flow pacing.
 
 ## Channels
 
@@ -25,7 +64,7 @@ You type; the party answers. Plain text is narration to the whole table. Lines s
 
 ## Details players add
 
-Players may add small, plausible details about their own character and what they notice, like "the hinges are freshly oiled" or "there's a maker's mark on this sack". Like at a real table, **silence means yes**: anything you don't contradict stands.
+Players may add small, plausible details about their own character and what they notice, like "the hinges are freshly oiled" or "there's a maker's mark on this sack". Accepting the turn (Enter, a reply or `/accept`) accepts the detail; `/correct` or `/reject` overrules it. Earlier turns can be ruled on by id:
 
 - `/accept #20` confirms #20 out loud. Add a reply if you like: `/accept #20 Good eye — it's Aldo's mark.`
 - `/correct #20 The hinges are rusted solid.` overrules #20. The correction always wins.
@@ -66,6 +105,8 @@ Both go to the same people who saw the original, so a correction to a whisper on
 | `/scene`, `/npc <id>`, `/item <id>` | Your DM-only notes |
 | `/accept [#id] [reply]` | Confirm a detail a player added |
 | `/correct [#id] <text>` | Overrule a detail a player added; the correction wins |
+| `/reject [#id] [why]` | Say the waiting turn (or event #id) didn't happen |
+| `/more`, `/stop` | Another pass for the party; end the round |
 | `/undo` | Reverse the last change to the game state |
 | `/save-session` | Write the session log and status now |
 | `/end` | Save and end the session (normally once the party is back at home base) |

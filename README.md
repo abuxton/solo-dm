@@ -56,7 +56,7 @@ cp solo-dm.toml.example solo-dm.toml      # then set model.name = "<model>"
 uv run solo-dm play --scenario scenarios/example --variant heist-watch
 ```
 
-Narrate in plain text, use `/check perception` and friends, and type `/help` for every command. [`docs/playing.md`](docs/playing.md) is the full DM guide.
+Narrate in plain text. Players take turns one at a time and each turn waits for you: Enter accepts, or reply, `/accept`, `/correct` or `/reject`. A footer under the input line shows what you can do. [`docs/playing.md`](docs/playing.md) is the full DM guide.
 
 ### Choosing a model
 
