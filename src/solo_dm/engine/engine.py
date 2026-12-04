@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from solo_dm.archetypes import Archetype, Party
 from solo_dm.config import Settings
 from solo_dm.dice import DiceError, roll
-from solo_dm.engine.actions import PendingRequest, reply_to_events
+from solo_dm.engine.actions import PendingRequest, TurnResult, reply_to_events, reverse_turn
 from solo_dm.engine.commands import USAGE, Command, CommandError, parse_dm_input
 from solo_dm.events import Channel, Event, EventLog
 from solo_dm.model_client import ModelClient
@@ -19,6 +21,33 @@ from solo_dm.scenario import LoadedScenario
 from solo_dm.state import GameState, NothingToUndo
 
 SessionWriter = Callable[["Engine", bool], Path | None]
+
+REACTING = (
+    "Your party is reacting to what was just said. Reply to them if you want to, or pass. "
+    "Do not repeat an action you already declared."
+)
+
+
+@dataclass
+class RoundState:
+    """A step-paced round: players act one at a time and the DM answers each turn."""
+
+    kind: Literal["talk", "react", "combat"]
+    responders: list[str]
+    queue: list[str]
+    situation: str
+    pass_no: int = 1
+    awaiting: TurnResult | None = None
+    done: list[str] = field(default_factory=list)
+    complete: bool = False
+
+
+@dataclass(frozen=True)
+class EngineStatus:
+    mode: Literal["idle", "thinking", "awaiting", "round_complete", "combat_npc"]
+    current: str | None
+    players: list[tuple[str, str]]
+    in_combat: bool
 
 
 class Engine:
@@ -51,6 +80,10 @@ class Engine:
             for n in self.names
         }
         self.pending: dict[int, PendingRequest] = {}
+        self.round: RoundState | None = None
+        self.busy = False
+        self._thinking: str | None = None
+        self._step = settings.table.pacing == "step"
         self.ended = False
         self._rotation = 0
         self._orig_append = log.append
@@ -94,10 +127,20 @@ class Engine:
         self._system("\n".join(parts))
 
     def handle(self, text: str) -> None:
-        if not text.strip() or self.ended:
+        if self.ended:
             return
+        stripped = text.strip()
         entry_ids = list(self.scenario.dm.entries)
         try:
+            if self._awaiting() is not None and not stripped.startswith("/"):
+                # Enter accepts silently; any other plain text accepts and replies.
+                if stripped:
+                    self._reply(stripped)
+                else:
+                    self._finish_turn()
+                return
+            if not stripped:
+                return
             cmd = parse_dm_input(text, self.names, entry_ids)
             self._dispatch(cmd)
         except CommandError as exc:
@@ -108,19 +151,126 @@ class Engine:
     # -- talk-rounds ------------------------------------------------------------
     def _decide(self, name: str, situation: str) -> PlayerReply | None:
         self.on_thinking(self._display(name))
-        reply, warnings = self.agents[name].decide(
-            self.state, self.scenario.player, self.log, self.names, situation
-        )
+        self.busy, self._thinking = True, name
+        try:
+            reply, warnings = self.agents[name].decide(
+                self.state, self.scenario.player, self.log, self.names, situation
+            )
+        finally:
+            self.busy, self._thinking = False, None
         for w in warnings:
             self._system(w)
         return reply
 
-    def _apply(self, name: str, reply: PlayerReply) -> None:
+    def _apply(self, name: str, reply: PlayerReply) -> TurnResult | None:
         try:
-            for req in reply_to_events(reply, name, self.log, self.state).requests:
-                self.pending[req.id] = req
+            turn = reply_to_events(reply, name, self.log, self.state)
         except (ValueError, KeyError, DiceError) as exc:
             self._system(f"{self._display(name)}'s action could not be resolved: {exc}")
+            return None
+        for req in turn.requests:
+            self.pending[req.id] = req
+        return turn
+
+    # -- step pacing --------------------------------------------------------------
+    def _order(self, responders: list[str], addressed: list[str]) -> list[str]:
+        if not responders:
+            return []
+        k = self._rotation % len(responders)
+        order = responders[k:] + responders[:k]
+        self._rotation += 1
+        first = [n for n in addressed if n in order]
+        return first + [n for n in order if n not in first]
+
+    def _awaiting(self) -> TurnResult | None:
+        return self.round.awaiting if self.round else None
+
+    def _start_round(
+        self, kind: str, responders: list[str], addressed: list[str], situation: str
+    ) -> None:
+        queue = self._order(responders, addressed) if kind == "talk" else list(responders)
+        self.round = RoundState(kind, list(responders), queue, situation)
+        self._advance()
+
+    def _advance(self) -> None:
+        r = self.round
+        while r is not None and r.queue:
+            name = r.queue.pop(0)
+            if self._incapacitated(name):
+                r.done.append(name)
+                continue
+            reply = self._decide(name, r.situation)
+            if self.round is not r:  # stopped while thinking
+                return
+            r.done.append(name)
+            if reply is None:  # skipped while thinking
+                continue
+            turn = self._apply(name, reply)
+            if turn is not None and turn.has_content:
+                r.awaiting = turn
+                return
+            self._system(f"{self._display(name)} passes.")
+        if r is None:
+            return
+        if r.kind == "talk":
+            r.complete = True
+            self._system("Round complete — narrate, or /more for another pass.")
+        else:
+            self.round = None
+            self._system(
+                "Back to you, DM — /next when ready." if r.kind == "combat" else "Back to you, DM."
+            )
+
+    def _finish_turn(self) -> None:
+        if self.round is not None:
+            self.round.awaiting = None
+            self._advance()
+
+    def _turn_target(self, turn: TurnResult) -> Event:
+        return self.log.get(turn.main_event_id)
+
+    def _reply(self, text: str) -> None:
+        target = self._turn_target(self.round.awaiting)
+        self.log.append(
+            Channel.TABLE,
+            "dm",
+            text,
+            recipients=target.recipients,
+            data={
+                "responds_to": target.id,
+                "target": target.id,
+                "target_author": target.author,
+                "target_text": target.text,
+            },
+        )
+        self._finish_turn()
+
+    def status(self) -> EngineStatus:
+        r = self.round
+        players: list[tuple[str, str]] = []
+        if r is not None:
+            for n in r.done:
+                state = "waiting" if r.awaiting and r.awaiting.author == n else "done"
+                players.append((self._display(n), state))
+            if self._thinking:
+                players.append((self._display(self._thinking), "thinking"))
+            players += [(self._display(n), "next") for n in r.queue if n != self._thinking]
+        if self.busy:
+            mode = "thinking"
+            current = self._display(self._thinking) if self._thinking else None
+        elif r is not None and r.awaiting is not None:
+            mode, current = "awaiting", self._display(r.awaiting.author)
+        elif r is not None and r.complete:
+            mode, current = "round_complete", None
+        elif self._npc_turn():
+            mode, current = "combat_npc", self.state.combat.order[self.state.combat.index][0]
+        else:
+            mode, current = "idle", None
+        return EngineStatus(mode, current, players, self.state.combat is not None)
+
+    def _npc_turn(self) -> bool:
+        c = self.state.combat
+        return c is not None and 0 <= c.index < len(c.order) and not c.order[c.index][2]
 
     def _talk_round(self, responders: list[str], addressed: list[str], opening: str) -> None:
         if not responders:
@@ -166,13 +316,21 @@ class Engine:
         self.log.append(Channel.TABLE, "dm", a["text"])
         if self.state.combat is not None:
             return
-        self._talk_round(self.names, a["addressed"], f"The DM just said: {a['text']}")
+        situation = f"The DM just said: {a['text']}"
+        if self._step:
+            self._start_round("talk", self.names, a["addressed"], situation)
+        else:
+            self._talk_round(self.names, a["addressed"], situation)
 
     def _cmd_to(self, a: dict) -> None:
         self.log.append(Channel.DM_WHISPER, "dm", a["text"], recipients=a["pcs"])
-        if self.state.combat is not None:
+        if self.state.combat is not None or self._awaiting() is not None:
             return
-        self._talk_round(a["pcs"], a["pcs"], f"The DM told you privately: {a['text']}")
+        situation = f"The DM told you privately: {a['text']}"
+        if self._step:
+            self._start_round("talk", a["pcs"], a["pcs"], situation)
+        else:
+            self._talk_round(a["pcs"], a["pcs"], situation)
 
     def _roll_for(self, kind: str, a: dict, label: str, expr_for: Callable[[str], str]) -> None:
         req = None
@@ -262,6 +420,7 @@ class Engine:
         self._system(self.state.add_xp(a["pcs"], a["n"]))
 
     def _cmd_combat(self, a: dict) -> None:
+        self.round = None
         if a["op"] == "end":
             self.state.end_combat()
             self._system("Combat over.")
@@ -287,9 +446,13 @@ class Engine:
     def _cmd_next(self, a: dict) -> None:
         if self.state.combat is None:
             raise CommandError("not in combat; use /combat start first")
+        if self._awaiting() is not None:
+            raise CommandError(
+                f"Respond to {self._display(self._awaiting().author)}'s turn first (Enter accepts)."
+            )
         c = self.state.combat
         wrapping = c.index == len(c.order) - 1 and c.index >= 0
-        if wrapping and self.settings.table.combat_chatter:
+        if wrapping and self.settings.table.combat_chatter and not self._step:
             self._chatter(c.round)
         name, is_pc = self.state.next_turn()
         if not is_pc:
@@ -305,6 +468,9 @@ class Engine:
             f"You have {pc.hp}/{pc.sheet.hp_max} HP. Declare your action, any bonus action, "
             "and where you move."
         )
+        if self._step:
+            self._start_round("combat", [name], [name], situation)
+            return
         self._apply(name, self._decide(name, situation))
         self._system("Back to you, DM — /next when ready.")
 
@@ -321,6 +487,10 @@ class Engine:
 
     def _cmd_react(self, a: dict) -> None:
         name = a["pc"]
+        if self._step:
+            situation = f"Reaction opportunity: {a['trigger']}. Use your reaction or pass."
+            self._start_round("react", [name], [name], situation)
+            return
         reply = self._decide(
             name, f"Reaction opportunity: {a['trigger']}. Use your reaction or pass."
         )
@@ -416,16 +586,28 @@ class Engine:
         return target
 
     def _post_ruling(self, kind: str, a: dict) -> None:
-        if a["id"] is None:
-            raise CommandError("no player turn is waiting; give an event id, e.g. /accept #20")
-        target = self._ruling_target(a["id"])
+        on_turn = a["id"] is None
+        if on_turn:
+            turn = self._awaiting()
+            if turn is None:
+                raise CommandError("no player turn is waiting; give an event id, e.g. /accept #20")
+            target = self._turn_target(turn)
+        else:
+            target = self._ruling_target(a["id"])
         self.log.append(
             Channel.TABLE,
             "dm",
             a["text"] or "",
             recipients=target.recipients,
-            data={kind: target.id, "target_author": target.author, "target_text": target.text},
+            data={
+                kind: target.id,
+                "target": target.id,
+                "target_author": target.author,
+                "target_text": target.text,
+            },
         )
+        if on_turn:
+            self._finish_turn()
 
     def _cmd_correct(self, a: dict) -> None:
         self._post_ruling("corrects", a)
@@ -434,13 +616,51 @@ class Engine:
         self._post_ruling("accepts", a)
 
     def _cmd_reject(self, a: dict) -> None:
-        raise CommandError("no player turn is waiting to reject")
+        turn = None
+        if a["id"] is not None:
+            target = self._ruling_target(a["id"])
+            rejected = [target.id]
+        else:
+            turn = self._awaiting()
+            if turn is None:
+                raise CommandError("no player turn is waiting to reject; use /reject #id")
+            target = self._turn_target(turn)
+            rejected = list(turn.event_ids)
+        text = "That doesn't happen." + (f" {a['text']}" if a["text"] else "")
+        self.log.append(
+            Channel.TABLE,
+            "dm",
+            text,
+            recipients=target.recipients,
+            data={
+                "rejects": rejected,
+                "target": target.id,
+                "target_author": target.author,
+                "target_text": target.text,
+            },
+        )
+        for rid in [r.id for r in turn.requests] if turn else rejected:
+            self.pending.pop(rid, None)
+        if turn is not None:
+            for note in reverse_turn(turn, self.state):
+                self._system(note)
+            self._finish_turn()
 
     def _cmd_more(self, a: dict) -> None:
-        raise CommandError("no round to continue; narrate to start one")
+        r = self.round
+        if not self._step or r is None:
+            raise CommandError("no round to continue; narrate to start one")
+        if r.awaiting is not None:
+            raise CommandError("respond to the waiting turn first (Enter accepts)")
+        r.queue = self._order(r.responders, [])
+        r.situation, r.pass_no, r.complete, r.done = REACTING, r.pass_no + 1, False, []
+        self._advance()
 
     def _cmd_stop(self, a: dict) -> None:
-        raise CommandError("no round in progress")
+        if self.round is None:
+            raise CommandError("no round in progress")
+        self.round = None
+        self._system("Round stopped. Back to you, DM.")
 
     def _cmd_undo(self, a: dict) -> None:
         try:

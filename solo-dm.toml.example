@@ -17,6 +17,10 @@ num_ctx = 16384
 think = false
 
 [table]
+# "step": after each player's turn, play waits for you (Enter accepts, text replies,
+# /accept, /correct, /reject). "flow": whole talk-rounds run without stopping (used by
+# the bake-off and scripted runs).
+pacing = "step"
 # Maximum passes over the party in one talk-round before control returns to the DM.
 max_exchanges = 3
 # Number of recent visible events each player sees verbatim; older ones become a recap.

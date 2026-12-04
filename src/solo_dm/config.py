@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -22,6 +23,8 @@ class ModelSettings(BaseModel):
 
 
 class TableSettings(BaseModel):
+    # "step": each player turn waits for the DM; "flow": whole talk-rounds (headless runs).
+    pacing: Literal["step", "flow"] = "step"
     max_exchanges: int = 3
     view_window: int = 40
     combat_chatter: bool = True

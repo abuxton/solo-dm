@@ -31,9 +31,13 @@ def _display(name: str) -> str:
 
 def _ruling(event: Event) -> str | None:
     d = event.data
-    if "corrects" in d or "accepts" in d:
+    if "responds_to" in d:
+        return f"[DM, replying to {_display(d.get('target_author', 'someone'))}] {event.text}"
+    if "corrects" in d or "accepts" in d or "rejects" in d:
         whose = f"{_display(d.get('target_author', 'someone'))}'s"
         quoted = f'"{d.get("target_text", "")}"'
+        if "rejects" in d:
+            return f"[DM rejects {whose} {quoted}] {event.text}"
         if "corrects" in d:
             return f"[DM corrects {whose} {quoted}] {event.text}"
         return f"[DM confirms {whose} {quoted}]" + (f" {event.text}" if event.text else "")
@@ -167,6 +171,8 @@ def build_player_messages(
     if view:
         notes: dict[int, str] = {}
         for e in view:
+            for rid in e.data.get("rejects", []):
+                notes[rid] = "[rejected by the DM — it did not happen]"
             if "corrects" in e.data:
                 notes[e.data["corrects"]] = "[corrected by the DM — see below]"
             elif "accepts" in e.data:

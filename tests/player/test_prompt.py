@@ -126,3 +126,29 @@ def test_corrected_and_confirmed_events_are_marked(state: GameState) -> None:
         '[DM corrects Odo\'s "The hinges are freshly oiled."] The hinges are rusted solid.' in text
     )
     assert "[DM confirms Tess's \"There is a maker's mark on the sack.\"]" in text
+
+
+def test_prompt_marks_rejected_events_and_replies(state: GameState) -> None:
+    log = EventLog()
+    a = log.append(Channel.TABLE, "odo", "I cast a fireball.")
+    log.append(
+        Channel.TABLE,
+        "dm",
+        "That doesn't happen. You don't know that spell.",
+        data={"rejects": [a.id], "target": a.id, "target_author": "odo", "target_text": a.text},
+    )
+    b = log.append(Channel.TABLE, "tess", "I check the gate.")
+    log.append(
+        Channel.TABLE,
+        "dm",
+        "It's latched.",
+        data={"responds_to": b.id, "target_author": "tess", "target_text": b.text},
+    )
+    text = _text(
+        build_player_messages(
+            state.pc("odo"), ARCS["seeker"], EXAMPLE.player, log.visible_to("odo"), None, "x"
+        )
+    )
+    assert '"I cast a fireball." [rejected by the DM — it did not happen]' in text
+    assert "[DM rejects Odo's \"I cast a fireball.\"] That doesn't happen." in text
+    assert "[DM, replying to Tess] It's latched." in text

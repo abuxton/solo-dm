@@ -17,6 +17,7 @@ NAMES = ["brannoc", "pip", "vex", "seren"]
 def make(replies: list[str] | None = None, **table) -> tuple[Engine, ScriptedClient, list]:  # noqa: ANN001
     client = ScriptedClient(replies or [])
     seen: list = []
+    table.setdefault("pacing", "flow")
     settings = Settings(model=ModelSettings(name="test"), table=TableSettings(**table))
     eng = Engine(
         settings,

@@ -30,6 +30,10 @@ num_ctx = 16384
 think = false
 
 [table]
+# "step": after each player's turn, play waits for you (Enter accepts, text replies,
+# /accept, /correct, /reject). "flow": whole talk-rounds run without stopping (used by
+# the bake-off and scripted runs).
+pacing = "step"
 # After you narrate, how many passes over the party before control returns to you.
 # 1 = everyone answers once; 3 = room for back-and-forth. Each pass is one model call per player.
 max_exchanges = 3
