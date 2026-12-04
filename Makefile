@@ -16,7 +16,7 @@ install: ## Install Python dependencies and markdownlint-cli
 ##@ Quality
 
 lint: ## Lint Markdown and Python
-	markdownlint "**/*.md" --ignore node_modules --ignore .venv --ignore .superpowers --config .markdownlint.yml
+	markdownlint "**/*.md" --ignore node_modules --ignore .venv --ignore .superpowers --ignore local --ignore scenarios/local --config .markdownlint.yml
 	uv run ruff check
 	uv run ruff format --check
 
