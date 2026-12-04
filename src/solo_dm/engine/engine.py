@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -84,6 +85,8 @@ class Engine:
         self.busy = False
         self._thinking: str | None = None
         self._step = settings.table.pacing == "step"
+        self._interrupt: str | None = None
+        self._interrupt_lock = threading.Lock()
         self.ended = False
         self._rotation = 0
         self._orig_append = log.append
@@ -158,11 +161,33 @@ class Engine:
             )
         finally:
             self.busy, self._thinking = False, None
+        with self._interrupt_lock:
+            kind, self._interrupt = self._interrupt, None
+        if kind == "stop":
+            self.round = None
+            self._system(
+                f"Round stopped while {self._display(name)} was thinking. Back to you, DM."
+            )
+            return None
+        if kind == "skip":
+            self._system(f"{self._display(name)}'s turn skipped (rejected before it landed).")
+            return None
         for w in warnings:
             self._system(w)
         return reply
 
-    def _apply(self, name: str, reply: PlayerReply) -> TurnResult | None:
+    def interrupt(self, kind: Literal["stop", "skip"]) -> None:
+        """Thread-safe: ask the engine to stop the round or skip the player now thinking.
+
+        Applied when the in-flight model call returns; ignored if nobody is thinking.
+        """
+        with self._interrupt_lock:
+            if self.busy:
+                self._interrupt = kind
+
+    def _apply(self, name: str, reply: PlayerReply | None) -> TurnResult | None:
+        if reply is None:
+            return None
         try:
             turn = reply_to_events(reply, name, self.log, self.state)
         except (ValueError, KeyError, DiceError) as exc:
@@ -295,6 +320,8 @@ class Engine:
                 if self._incapacitated(name):
                     continue
                 reply = self._decide(name, situation)
+                if reply is None:
+                    continue
                 self._apply(name, reply)
                 if not reply.pass_ and (reply.say or reply.whispers):
                     activity = True
@@ -482,7 +509,7 @@ class Engine:
                 name,
                 f"End of combat round {rnd}. You may say one short line to the table, or pass.",
             )
-            if reply.say and not reply.pass_:
+            if reply is not None and reply.say and not reply.pass_:
                 self.log.append(Channel.TABLE, name, reply.say)
 
     def _cmd_react(self, a: dict) -> None:

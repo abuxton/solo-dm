@@ -191,3 +191,74 @@ def test_flow_mode_unchanged() -> None:
     eng.handle("Night falls.")
     assert len(client.calls) == 4
     assert last(eng).text == "Back to you, DM."
+
+
+class InterruptingClient:
+    """Simulates the DM typing an interrupt while the model call is in flight."""
+
+    def __init__(self, interrupt_on_call: int, kind: str) -> None:
+        self.engine: Engine | None = None
+        self.calls = 0
+        self.on, self.kind = interrupt_on_call, kind
+        self.modes: list[str] = []
+
+    def generate(self, messages: list[dict], schema: dict | None = None) -> str:
+        self.calls += 1
+        self.modes.append(self.engine.status().mode)
+        if self.calls == self.on:
+            self.engine.interrupt(self.kind)
+        return say(f"Line {self.calls}.")
+
+
+def make_interrupting(on: int, kind: str) -> tuple[Engine, InterruptingClient]:
+    eng, _ = make()
+    client = InterruptingClient(on, kind)
+    client.engine = eng
+    for agent in eng.agents.values():
+        agent.client = client
+    return eng, client
+
+
+def test_stop_mid_call_discards_and_ends_round() -> None:
+    eng, client = make_interrupting(1, "stop")
+    eng.handle("Night falls.")
+    assert client.calls == 1
+    assert eng.round is None
+    assert not any(e.channel == Channel.TABLE and e.author != "dm" for e in eng.log.all())
+    assert "Round stopped" in last(eng).text
+
+
+def test_skip_mid_call_moves_to_next_player() -> None:
+    eng, client = make_interrupting(1, "skip")
+    eng.handle("Night falls.")
+    assert client.calls == 2
+    assert any("skipped" in e.text for e in eng.log.all() if e.channel == Channel.SYSTEM)
+    spoke = [e for e in eng.log.all() if e.channel == Channel.TABLE and e.author != "dm"]
+    assert [e.text for e in spoke] == ["Line 2."]
+    assert eng.status().mode == "awaiting"
+
+
+def test_interrupt_when_idle_is_ignored() -> None:
+    eng, _ = make()
+    eng.interrupt("stop")
+    eng.handle("/status")
+    assert eng.round is None
+    assert not any("Round stopped" in e.text for e in eng.log.all())
+
+
+def test_status_thinking_while_busy() -> None:
+    eng, client = make_interrupting(99, "stop")
+    eng.handle("Night falls.")
+    assert client.modes[0] == "thinking"
+    assert eng.busy is False
+
+
+def test_interrupt_in_flow_mode_does_not_crash() -> None:
+    eng, _ = make(pacing="flow")
+    client = InterruptingClient(1, "stop")
+    client.engine = eng
+    for agent in eng.agents.values():
+        agent.client = client
+    eng.handle("Night falls.")
+    eng.handle("/react pip a rat")
+    assert eng.log.all()[-1].channel == Channel.SYSTEM
