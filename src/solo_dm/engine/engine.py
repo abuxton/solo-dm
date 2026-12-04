@@ -416,6 +416,8 @@ class Engine:
         return target
 
     def _post_ruling(self, kind: str, a: dict) -> None:
+        if a["id"] is None:
+            raise CommandError("no player turn is waiting; give an event id, e.g. /accept #20")
         target = self._ruling_target(a["id"])
         self.log.append(
             Channel.TABLE,
@@ -430,6 +432,15 @@ class Engine:
 
     def _cmd_accept(self, a: dict) -> None:
         self._post_ruling("accepts", a)
+
+    def _cmd_reject(self, a: dict) -> None:
+        raise CommandError("no player turn is waiting to reject")
+
+    def _cmd_more(self, a: dict) -> None:
+        raise CommandError("no round to continue; narrate to start one")
+
+    def _cmd_stop(self, a: dict) -> None:
+        raise CommandError("no round in progress")
 
     def _cmd_undo(self, a: dict) -> None:
         try:

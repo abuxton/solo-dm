@@ -43,8 +43,11 @@ USAGE = {
     "scene": "/scene",
     "npc": "/npc <id>",
     "item": "/item <id>",
-    "accept": "/accept <id> [note]",
-    "correct": "/correct <id> <text>",
+    "accept": "/accept [#id] [reply]",
+    "correct": "/correct [#id] <text>",
+    "reject": "/reject [#id] [why]",
+    "more": "/more",
+    "stop": "/stop",
     "undo": "/undo",
     "save-session": "/save-session",
     "end": "/end",
@@ -241,12 +244,17 @@ class _Parser:
                 if len(tokens) != 1:
                     raise _usage(name)
                 return Command(name, {"n": self.int_arg(name, tokens[0])})
-            case "accept" | "correct":
-                ident = tokens[0].lstrip("#") if tokens else ""
-                if not ident.isdigit() or (name == "correct" and len(tokens) < 2):
+            case "accept" | "correct" | "reject":
+                ident = None
+                if tokens and re.fullmatch(r"#\d+", tokens[0]):
+                    ident = int(tokens[0][1:])
+                    tokens = tokens[1:]
+                text = " ".join(tokens) if tokens else None
+                if name == "correct" and not text:
                     raise _usage(name)
-                text = rest.split(None, 1)[1] if len(tokens) > 1 else None
-                return Command(name, {"id": int(ident), "text": text})
+                if text is not None:
+                    text = rest.split(None, 1)[1] if ident is not None else rest
+                return Command(name, {"id": ident, "text": text})
             case "show" | "npc" | "item":
                 if len(tokens) != 1:
                     raise _usage(name)

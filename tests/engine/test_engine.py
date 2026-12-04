@@ -261,7 +261,7 @@ def _whisper_then(eng: Engine) -> int:
 def test_correct_posts_to_original_audience() -> None:
     eng, _, _ = make()
     wid = _whisper_then(eng)
-    eng.handle(f"/correct {wid} The hinges are rusted solid.")
+    eng.handle(f"/correct #{wid} The hinges are rusted solid.")
     ev = eng.log.all()[-1]
     assert ev.channel == Channel.TABLE and ev.author == "dm"
     assert ev.data["corrects"] == wid and ev.data["target_author"] == "pip"
@@ -271,7 +271,7 @@ def test_correct_posts_to_original_audience() -> None:
 def test_accept_public_event_goes_to_everyone() -> None:
     eng, _, _ = make()
     t = eng.log.append(Channel.TABLE, "vex", "There's a maker's mark here.")
-    eng.handle(f"/accept {t.id}")
+    eng.handle(f"/accept #{t.id}")
     ev = eng.log.all()[-1]
     assert ev.data["accepts"] == t.id and ev.recipients is None
 
@@ -279,10 +279,10 @@ def test_accept_public_event_goes_to_everyone() -> None:
 def test_correct_rejects_non_player_or_unknown_events() -> None:
     eng, _, _ = make()
     dm = eng.log.append(Channel.TABLE, "dm", "The wind howls.")
-    eng.handle(f"/correct {dm.id} It is calm.")
+    eng.handle(f"/correct #{dm.id} It is calm.")
     assert eng.log.all()[-1].channel == Channel.SYSTEM
     assert "player" in eng.log.all()[-1].text
-    eng.handle("/accept 999")
+    eng.handle("/accept #999")
     assert eng.log.all()[-1].channel == Channel.SYSTEM
     assert "999" in eng.log.all()[-1].text
 

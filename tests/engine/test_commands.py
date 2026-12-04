@@ -125,14 +125,37 @@ def test_bad_numbers() -> None:
         p("/rest nap")
 
 
-def test_correct_and_accept_grammar() -> None:
-    assert p("/correct 20 The hinges are rusted solid.").args == {
+def test_accept_without_id() -> None:
+    assert p("/accept").args == {"id": None, "text": None}
+    assert p("/accept Nicely spotted.").args == {"id": None, "text": "Nicely spotted."}
+
+
+def test_accept_with_hash_id() -> None:
+    assert p("/accept #20").args == {"id": 20, "text": None}
+    assert p("/accept #20 Good eye.").args == {"id": 20, "text": "Good eye."}
+
+
+def test_correct_bare_number_is_text() -> None:
+    assert p("/correct 3 goblins, not 2").args == {"id": None, "text": "3 goblins, not 2"}
+    assert p("/correct #20 The hinges are rusted solid.").args == {
         "id": 20,
         "text": "The hinges are rusted solid.",
     }
-    assert p("/accept 20").args == {"id": 20, "text": None}
-    assert p("/accept #20 Nicely spotted.").args == {"id": 20, "text": "Nicely spotted."}
+
+
+def test_correct_requires_text() -> None:
     with pytest.raises(CommandError, match="usage"):
-        p("/correct 20")
+        p("/correct")
     with pytest.raises(CommandError, match="usage"):
-        p("/accept twenty")
+        p("/correct #20")
+
+
+def test_reject_optional_why() -> None:
+    assert p("/reject").args == {"id": None, "text": None}
+    assert p("/reject Not in this room.").args == {"id": None, "text": "Not in this room."}
+    assert p("/reject #7").args == {"id": 7, "text": None}
+
+
+def test_more_and_stop() -> None:
+    assert p("/more").name == "more"
+    assert p("/stop").name == "stop"
